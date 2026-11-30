@@ -189,4 +189,4 @@ mise exec -- go test -race -tags=integration ./... -count=1 -timeout=180s
 
 ## 修改入口
 
-代码职责见[架构与生命周期](architecture.zh.md)。主题修改使用[生成流程](theme-integration.zh.md#修改与生成)，不要手改派生文件；本地依赖修改先阅读各自的 `FORK.md`。文档描述当前行为，验证结果应注明实际运行的提交、环境和范围，规则见[验证范围](limitations.zh.md#验证如何解读)。
+代码职责见[架构与生命周期](architecture.zh.md)。主题修改使用[生成流程](theme-integration.zh.md#修改与生成)，派生文件由该流程更新。文档描述当前行为，验证结果应注明实际运行的提交、环境和范围，规则见[验证范围](limitations.zh.md#验证如何解读)。

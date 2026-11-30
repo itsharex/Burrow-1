@@ -189,4 +189,4 @@ Arguments, isolation, assertions, and fixture shutdown are maintained in [integr
 
 ## Where to make changes
 
-See [architecture and lifecycle](architecture.md) for ownership. Use the [theme generation workflow](theme-integration.md#edit-and-generate) rather than editing derived files; read `FORK.md` before modifying local dependencies. Documents describe current behavior. Record actual commits, environments, and scope with validation results; see [interpreting validation](limitations.md#interpreting-validation).
+See [architecture and lifecycle](architecture.md) for ownership. Use the [theme generation workflow](theme-integration.md#edit-and-generate) for theme changes and regenerate the derived files. Documents describe current behavior. Record actual commits, environments, and scope with validation results. See [interpreting validation](limitations.md#interpreting-validation).
