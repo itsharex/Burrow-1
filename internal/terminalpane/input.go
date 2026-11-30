@@ -179,7 +179,7 @@ func (t *Terminal) pointer(e ui.InputEvent, services ui.Services) bool {
 	l := t.viewLayout(bar)
 	pos := t.position(bar)
 	sb := t.scrollbar(bar)
-	if e.Kind == ui.InputPointerDown && e.Button == 0 && e.X >= l.Width-8 && e.Y >= l.Header && e.Y < l.Height-l.Footer && sb.Scrolls() {
+	if e.Kind == ui.InputPointerDown && e.Button == 0 && t.overScrollbar(e.X, e.Y) && sb.Scrolls() {
 		start, h := sb.Thumb()
 		t.barGrip = e.Y - start
 		if t.barGrip < 0 || t.barGrip > h {

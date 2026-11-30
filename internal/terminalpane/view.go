@@ -12,6 +12,8 @@ import (
 // space; their materials are composed by the caller after the grid is drawn.
 func View(c *ui.Context, t *Terminal, header, footer, side float32) ui.Element {
 	e := ui.Box(c).Direction(ui.LeftToRight).Focusable().FocusRing(false).Cursor(ui.CursorText).Clip()
+	x, y, over := e.PointerPosition()
+	hovered := over && e.Hovered()
 	services := c.Services()
 	t.mu.Lock()
 	if !t.closed && e.Focused() != t.focused {
@@ -43,7 +45,7 @@ func View(c *ui.Context, t *Terminal, header, footer, side float32) ui.Element {
 			return
 		}
 		t.updateLayout(r.W, r.H, header, footer, side, p.Scale())
-		t.draw(p, r)
+		t.draw(p, r, hovered && t.overScrollbar(x, y))
 	})
 }
 func (t *Terminal) cursorRect() ui.Rect {
@@ -90,7 +92,7 @@ func (t *Terminal) refresh(now time.Time) {
 		t.slideDistance = t.lag
 	}
 }
-func (t *Terminal) draw(p *ui.Painter, r ui.Rect) {
+func (t *Terminal) draw(p *ui.Painter, r ui.Rect, barHovered bool) {
 	t.refresh(p.Now())
 	f := t.visible
 	l := t.viewLayout(f.scroll)
@@ -127,12 +129,7 @@ func (t *Terminal) draw(p *ui.Painter, r ui.Rect) {
 		}
 		p.Clip(ui.Rect{X: r.X + mask.prefixWidth, Y: r.Y + mask.top, W: r.W - mask.prefixWidth, H: r.H - mask.top}, 0, paint)
 	}
-	bar := t.scrollbar(f.scroll)
-	if bar.Scrolls() {
-		bar.Box.X += r.X
-		bar.Box.Y += r.Y
-		p.Scrollbar(bar, ui.ScrollbarState{Dragging: t.dragBar, Color: colorOf(f.colors.Foreground).Alpha(.32)})
-	}
+	t.drawScrollbar(p, r, barHovered)
 	if !cursorVisible || t.lag > 0 {
 		return
 	}
@@ -249,4 +246,52 @@ func (t *Terminal) scrollbar(s scrollRange) ui.Scrollbar {
 	content := float32(s.Total) * l.LineHeight
 	pageHeight := float32(s.Len)*l.LineHeight + float32(float64(tail)-t.livePosition(tail))*l.LineHeight
 	return ui.Scrollbar{Box: ui.Rect{Y: l.Header, W: l.Width, H: l.Height - l.Header - l.Footer}, View: pageHeight, Content: content, Offset: float32(t.position(s)) * l.LineHeight, Style: ui.ScrollbarStyle{MinLength: 22}}
+}
+
+const (
+	scrollbarStrip = 12
+	scrollbarHold  = time.Second
+	scrollbarFade  = 300 * time.Millisecond
+)
+
+func (t *Terminal) overScrollbar(x, y float32) bool {
+	l := t.layout
+	return x >= l.Width-scrollbarStrip && x < l.Width && y >= l.Header && y < l.Height-l.Footer
+}
+
+func (t *Terminal) drawScrollbar(p *ui.Painter, r ui.Rect, hovered bool) {
+	s := t.visible.scroll
+	bar := t.scrollbar(s)
+	now := p.Now()
+	// Measuring from the live edge keeps incoming output from waking the
+	// scrollbar while the viewport follows it.
+	back := t.livePosition(s.Total-s.Len) - t.position(s)
+	lit := bar.Scrolls() && (hovered || t.dragBar)
+	if back != t.barBack || (t.barLit && !lit) {
+		t.barSeen = now
+	}
+	t.barBack, t.barLit = back, lit
+	if !bar.Scrolls() {
+		return
+	}
+	opacity := float32(1)
+	if !lit {
+		elapsed := now.Sub(t.barSeen)
+		switch {
+		case t.barSeen.IsZero() || elapsed >= scrollbarHold+scrollbarFade:
+			return
+		case elapsed < scrollbarHold:
+			p.After(scrollbarHold - elapsed)
+		default:
+			opacity = float32(scrollbarHold+scrollbarFade-elapsed) / float32(scrollbarFade)
+			p.AnimationFrame()
+		}
+	}
+	color := colorOf(t.visible.colors.Foreground).Alpha(.32 * opacity)
+	if color.A == 0 {
+		return
+	}
+	bar.Box.X += r.X
+	bar.Box.Y += r.Y
+	p.ScrollbarThumb(bar, ui.ScrollbarState{Dragging: t.dragBar, Hovered: hovered, Color: color})
 }

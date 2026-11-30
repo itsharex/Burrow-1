@@ -30,6 +30,60 @@ func regressionPane(t *testing.T) (*Terminal, *ui.Tester) {
 	// the native macOS gate requires the exact 52 by 34 PTY.
 	return term, view
 }
+
+func TestScrollbarHidesAfterInteraction(t *testing.T) {
+	term, view := regressionPane(t)
+	ink := func() int {
+		img := view.Image()
+		var total int
+		for y := 72; y < img.Rect.Max.Y-64; y++ {
+			for x := img.Rect.Max.X - 24; x < img.Rect.Max.X; x++ {
+				total += int(img.RGBAAt(x, y).R)
+			}
+		}
+		return total
+	}
+	view.Move(200, 220)
+	idle := ink()
+	term.Feed([]byte(strings.Repeat("\r\n", 90)))
+	view.Frame()
+	view.Advance(2 * time.Second)
+	if ink() != idle {
+		t.Fatal("scrollbar still visible while following idle output")
+	}
+
+	view.Scroll(200, 220, 0, -90)
+	shown := ink()
+	if shown <= idle {
+		t.Fatal("scrolling did not reveal scrollbar")
+	}
+	view.Advance(1150 * time.Millisecond)
+	if faded := ink(); faded <= idle || faded >= shown {
+		t.Fatalf("scrollbar did not fade: idle=%d shown=%d faded=%d", idle, shown, faded)
+	}
+	view.Advance(200 * time.Millisecond)
+	if ink() != idle {
+		t.Fatal("scrollbar did not disappear after fading")
+	}
+
+	view.Move(426, 220)
+	view.Advance(2 * time.Second)
+	if ink() <= idle {
+		t.Fatal("right-edge hover did not keep scrollbar visible")
+	}
+	view.Press(426, 220)
+	view.Move(400, 240)
+	view.Advance(2 * time.Second)
+	if !term.dragBar || ink() <= idle {
+		t.Fatal("scrollbar did not stay visible during drag")
+	}
+	view.Release(400, 240)
+	view.Advance(2 * time.Second)
+	if term.dragBar || ink() != idle {
+		t.Fatal("scrollbar did not disappear after releasing drag")
+	}
+}
+
 func TestEraseBoundary(t *testing.T) {
 	term, view := regressionPane(t)
 	for i := range 90 {

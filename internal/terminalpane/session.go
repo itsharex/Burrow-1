@@ -51,6 +51,9 @@ type Terminal struct {
 	preeditCaret             int
 	pressed, dragBar         bool
 	barGrip                  float32
+	barSeen                  time.Time
+	barBack                  float64
+	barLit                   bool
 	lag, slideDistance       float64
 	animatedAt, typingUntil  time.Time
 	pending                  pendingKey

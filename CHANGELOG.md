@@ -4,6 +4,7 @@ Every released version has a `## <version> - <date>` section, English first, the
 
 ## Unreleased
 
+- The SSH pane scrollbar fades out after scrolling or dragging stops and the pointer leaves the right edge.
 - SSH drag previews preserve the first and last terminal rows. Growing a pane after clearing can bring newer scrollback into view and keep the prompt at the bottom.
 - SSH panes fill from 2 pt below the header at the configured line height. On overflow, the newest row fits just above the status bar and a partial history row remains visible at the top.
 - Clearing an SSH pane keeps scrollback available without leaving text beneath its header. Trackpad scrolling stops at the live prompt while new output continues to slide beneath the frosted bars.
@@ -16,6 +17,7 @@ Every released version has a `## <version> - <date>` section, English first, the
 
 **简体中文**
 
+- SSH 窗格停止滚动或拖动且指针离开右侧边缘后，滚动条会自动淡出。
 - SSH 窗格拖动预览完整显示首末行。清屏后拉高窗格时，若清屏后的历史足够补满新增行，原本贴底的输入行可继续贴底。
 - SSH 窗格从标题栏下方 2 pt 开始，按设定行高排满整行。输出溢出后，末行完整贴住状态栏，正文顶部可见上一行历史的一部分。
 - SSH 窗格清屏后顶部干净，原有历史仍可回看。触控板滑到底部后停在输入行，新输出仍连续滚过毛玻璃栏。
