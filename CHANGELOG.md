@@ -4,12 +4,24 @@ Every released version has a `## <version> - <date>` section, English first, the
 
 ## Unreleased
 
+- SSH drag previews preserve the first and last terminal rows. Growing a pane after clearing can bring newer scrollback into view and keep the prompt at the bottom.
+- SSH panes fill from 2 pt below the header at the configured line height. On overflow, the newest row fits just above the status bar and a partial history row remains visible at the top.
+- Clearing an SSH pane keeps scrollback available without leaving text beneath its header. Trackpad scrolling stops at the live prompt while new output continues to slide beneath the frosted bars.
+- Restricted SFTP overwrites verify ownership against the SSH login before writing into a private directory. Interrupted uploads can resume or cancel, including uploads with a legacy write-only staging file.
+- Live SSH output and scrollback now pass continuously beneath frosted pane headers and status bars. The input row stays clear of the status bar.
+- SSH terminals now use 10 MiB of scrollback per session. Cursor blinking follows terminal settings and remote programs even when Reduce motion is on.
 - Upgrade to MyGo 0.10.0 for sharper text and cached controls during scaling.
 - Play a skippable Burrow rabbit animation on cold starts with automatic unlock. Reduced motion shows a brief still image and fade.
 - Reduce cold-start stutter as the burrow expands and the sidebar, tabs, and Shell panes rotate and scale into place.
 
 **简体中文**
 
+- SSH 窗格拖动预览完整显示首末行。清屏后拉高窗格时，若清屏后的历史足够补满新增行，原本贴底的输入行可继续贴底。
+- SSH 窗格从标题栏下方 2 pt 开始，按设定行高排满整行。输出溢出后，末行完整贴住状态栏，正文顶部可见上一行历史的一部分。
+- SSH 窗格清屏后顶部干净，原有历史仍可回看。触控板滑到底部后停在输入行，新输出仍连续滚过毛玻璃栏。
+- SFTP 覆盖受限文件前会核验属主与 SSH 登录身份，并在私有目录内暂存。暂存初始化中断后可重试或取消，旧版仅写文件也可恢复上传。
+- SSH 实时输出和历史文字现在连续滚过毛玻璃标题栏和状态栏，输入行完整停在状态栏上方。
+- 每个 SSH 会话的历史容量改为 10 MiB。开启「减少动态效果」时，光标仍按终端设置和远端程序的要求闪烁。
 - 升级到 MyGo 0.10.0，改善缩放时文字和缓存控件的清晰度。
 - 自动解锁的冷启动会播放可跳过的 Burrow 兔子出洞动画。开启减少动态效果时，短暂显示静态画面后淡出。
 - 减少冷启动时地洞扩大，以及侧栏、标签栏和 Shell 窗格旋转、缩放入场时的卡顿。

@@ -102,12 +102,17 @@ func (a *app) terminalLines(c *ui.Context, session *remoteSession, focused bool)
 }
 
 type terminalDragViewport struct {
-	Width, Height, ScrollY float32
+	Width, BodyHeight, ScrollY float32
 }
 
-func terminalDragViewportFor(session *remoteSession) terminalDragViewport {
+func terminalDragViewportFor(tab *workspaceTab, session *remoteSession) terminalDragViewport {
+	surface := theme.Current().C
+	bodyHeight := session.contentHeight - surface.StatusBar.HeightPane
+	if tab.Root.Count() > 1 || session.agent != nil {
+		bodyHeight -= surface.Pane.HeaderHeight
+	}
 	return terminalDragViewport{
-		Width: session.contentWidth, Height: session.contentHeight,
+		Width: session.contentWidth, BodyHeight: bodyHeight,
 		ScrollY: min(session.scroll.offset.Y, session.scroll.offset.MaxY),
 	}
 }
@@ -125,7 +130,7 @@ func (a *app) terminalDragContents(
 	prefs, scheme := a.terminal.prefs, a.sessionScheme(session)
 	colors := uikit.ResolveTerminalColors(scheme, prefs.Background)
 	sourceWidth := viewport.Width
-	sourceHeight := viewport.Height - t.C.Pane.HeaderHeight - t.C.StatusBar.HeightPane
+	sourceHeight := viewport.BodyHeight
 	scale := min(width/sourceWidth, height/sourceHeight)
 	ui.Box(c).Size(width, height).Clip().PassThrough().Children(func() {
 		ui.Box(c).Absolute().Left(0).Top(0).Size(sourceWidth, sourceHeight).

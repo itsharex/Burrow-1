@@ -9,8 +9,8 @@ Design sources: `ssh-v6.html`, `common.css`, `parts/split_style.css`, `focus.py`
 | Layer | Count | Purpose |
 |---|---|---|
 | palette (primitives) | 298 | Literal colors/scales, including 58 derived values |
-| semantic (per theme) | 515 | Light follows the design; Dark has 120 derived overrides |
-| component | 1127 | Semantic references only; follows the current theme |
+| semantic (per theme) | 514 | Light follows the design; Dark has 120 derived overrides |
+| component | 1126 | Semantic references only; follows the current theme |
 
 ## 1. Layers and reference rules
 
@@ -843,7 +843,6 @@ siderItem.nameColor             <- component, references semantics only
 | `size.credentialModal` | 420px | ＝ |  |
 | `size.settingsSelect` | 220px | ＝ |  |
 | `size.settingsNumber` | 64px | ＝ |  |
-| `size.settingsScrollback` | 96px | ＝ |  |
 | `size.settingsShortcut` | 176px | ＝ |  |
 | `size.keycap` | 18px | ＝ |  |
 | `size.buttonLarge` | 32px | ＝ |  |
@@ -2185,7 +2184,6 @@ References and resolved Light values; Dark follows the corresponding semantic va
 | `settings.switchFadeIn` | `{motion.duration.exit}` | 120ms | Overlay exit and capsule fade |
 | `settings.selectWidth` | `{size.settingsSelect}` | 220px |  |
 | `settings.numberWidth` | `{size.settingsNumber}` | 64px |  |
-| `settings.scrollbackWidth` | `{size.settingsScrollback}` | 96px |  |
 | `settings.rowGap` | `{space.16}` | 16px |  |
 
 ### schemeCard

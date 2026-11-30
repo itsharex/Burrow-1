@@ -14,7 +14,7 @@ Follow [development and builds](docs/development.md) to install the mise-pinned 
 - Format Go code with `gofmt`. Follow the [generation workflow](docs/theme-integration.md) for theme tokens; do not edit only generated outputs.
 - Use shared language resources for UI text. Run `mise run i18n` and commit both catalogs and the generated file; see [interface languages](docs/i18n.md).
 - Keep English and Chinese documents in sync in the same change, including links and validation limits. English is the default `.md`; Chinese uses `.zh.md`. Preserve commands, code identifiers, and original license texts.
-- Run existing tests, static checks, and builds appropriate to the change. Check the terminal extension's nested module separately when it is affected. See [existing checks](docs/development.md#existing-checks).
+- Run existing tests, static checks, and builds appropriate to the change. See [existing checks](docs/development.md#existing-checks).
 - Explain the actual problem, resulting behavior, validation performed, and environments not covered in your PR. Cross-compilation does not replace native acceptance.
 - Do not commit real connection configurations, databases, private keys, passwords, tokens, raw audit records, or unredacted screenshots. Include the version, OS/architecture, reproduction steps, and redacted errors when reporting problems.
 

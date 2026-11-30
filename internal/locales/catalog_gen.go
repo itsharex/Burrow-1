@@ -1778,26 +1778,6 @@ func (msgs Messages) MessageRestoreSessionsOnStartup() string {
 	return Catalog.Format(msgs.locale, "messageRestoreSessionsOnStartup", nil)
 }
 
-// MessageScrollback says "回滚"
-// in the language the app shows.
-func MessageScrollback() string { return In(i18n.Locale()).MessageScrollback() }
-
-// MessageScrollback says "回滚"
-// in the language of msgs.
-func (msgs Messages) MessageScrollback() string {
-	return Catalog.Format(msgs.locale, "messageScrollback", nil)
-}
-
-// MessageScrollbackLines says "回滚行数"
-// in the language the app shows.
-func MessageScrollbackLines() string { return In(i18n.Locale()).MessageScrollbackLines() }
-
-// MessageScrollbackLines says "回滚行数"
-// in the language of msgs.
-func (msgs Messages) MessageScrollbackLines() string {
-	return Catalog.Format(msgs.locale, "messageScrollbackLines", nil)
-}
-
 // MessageFixedScheme says "固定一种"
 // in the language the app shows.
 func MessageFixedScheme() string { return In(i18n.Locale()).MessageFixedScheme() }
@@ -1836,6 +1816,36 @@ func CommonCopy() string { return In(i18n.Locale()).CommonCopy() }
 // in the language of msgs.
 func (msgs Messages) CommonCopy() string {
 	return Catalog.Format(msgs.locale, "commonCopy", nil)
+}
+
+// CommonPaste says "粘贴"
+// in the language the app shows.
+func CommonPaste() string { return In(i18n.Locale()).CommonPaste() }
+
+// CommonPaste says "粘贴"
+// in the language of msgs.
+func (msgs Messages) CommonPaste() string {
+	return Catalog.Format(msgs.locale, "commonPaste", nil)
+}
+
+// CommonSelectAll says "全选"
+// in the language the app shows.
+func CommonSelectAll() string { return In(i18n.Locale()).CommonSelectAll() }
+
+// CommonSelectAll says "全选"
+// in the language of msgs.
+func (msgs Messages) CommonSelectAll() string {
+	return Catalog.Format(msgs.locale, "commonSelectAll", nil)
+}
+
+// TerminalClearScreen says "清屏"
+// in the language the app shows.
+func TerminalClearScreen() string { return In(i18n.Locale()).TerminalClearScreen() }
+
+// TerminalClearScreen says "清屏"
+// in the language of msgs.
+func (msgs Messages) TerminalClearScreen() string {
+	return Catalog.Format(msgs.locale, "terminalClearScreen", nil)
 }
 
 // MessageCopyPublicKey says "复制公钥"
@@ -2640,18 +2650,6 @@ func MessageThisGroupNameAlreadyExists() string {
 // in the language of msgs.
 func (msgs Messages) MessageThisGroupNameAlreadyExists() string {
 	return Catalog.Format(msgs.locale, "messageThisGroupNameAlreadyExists", nil)
-}
-
-// MessageLinesOfOutputKeptPerSessionTheOldestAreDiscardedBeyondThis says "每个会话保留的输出行数，超过后丢弃最早的输出。"
-// in the language the app shows.
-func MessageLinesOfOutputKeptPerSessionTheOldestAreDiscardedBeyondThis() string {
-	return In(i18n.Locale()).MessageLinesOfOutputKeptPerSessionTheOldestAreDiscardedBeyondThis()
-}
-
-// MessageLinesOfOutputKeptPerSessionTheOldestAreDiscardedBeyondThis says "每个会话保留的输出行数，超过后丢弃最早的输出。"
-// in the language of msgs.
-func (msgs Messages) MessageLinesOfOutputKeptPerSessionTheOldestAreDiscardedBeyondThis() string {
-	return Catalog.Format(msgs.locale, "messageLinesOfOutputKeptPerSessionTheOldestAreDiscardedBeyondThis", nil)
 }
 
 // MessageNoMatchingSettings says "没有匹配的设置"
@@ -11258,18 +11256,6 @@ func (msgs Messages) MessageConcurrentTransfersMustBeBetweenAnd() string {
 	return Catalog.Format(msgs.locale, "messageConcurrentTransfersMustBeBetweenAnd", nil)
 }
 
-// MessageScrollbackMustBeBetweenAndLines says "回滚行数必须在 1000–200000 之间"
-// in the language the app shows.
-func MessageScrollbackMustBeBetweenAndLines() string {
-	return In(i18n.Locale()).MessageScrollbackMustBeBetweenAndLines()
-}
-
-// MessageScrollbackMustBeBetweenAndLines says "回滚行数必须在 1000–200000 之间"
-// in the language of msgs.
-func (msgs Messages) MessageScrollbackMustBeBetweenAndLines() string {
-	return Catalog.Format(msgs.locale, "messageScrollbackMustBeBetweenAndLines", nil)
-}
-
 // MessageInvalidAccentColor says "无效的强调色：%w"
 // in the language the app shows.
 func MessageInvalidAccentColor() string { return In(i18n.Locale()).MessageInvalidAccentColor() }
@@ -13792,18 +13778,6 @@ func MessageUnableToSaveWorkspace() string { return In(i18n.Locale()).MessageUna
 // in the language of msgs.
 func (msgs Messages) MessageUnableToSaveWorkspace() string {
 	return Catalog.Format(msgs.locale, "messageUnableToSaveWorkspace", nil)
-}
-
-// MessageUpdateTerminalScrollback says "更新终端回滚行数：%w"
-// in the language the app shows.
-func MessageUpdateTerminalScrollback() string {
-	return In(i18n.Locale()).MessageUpdateTerminalScrollback()
-}
-
-// MessageUpdateTerminalScrollback says "更新终端回滚行数：%w"
-// in the language of msgs.
-func (msgs Messages) MessageUpdateTerminalScrollback() string {
-	return Catalog.Format(msgs.locale, "messageUpdateTerminalScrollback", nil)
 }
 
 // MessageUnableToReadMacosHostnameOrKernelVersion says "无法读取 macOS 主机名或内核版本"

@@ -1,0 +1,34 @@
+package terminalpane
+
+import "github.com/egoist/mygo/ui"
+
+// Compiled into the disposable native test bundle only. Samples come from
+// the glyph draw for the single green marker, in actual frame order.
+type PaneInkFrame struct {
+	Y         float32
+	Following bool
+}
+
+var paneInkTrace struct {
+	owner  *Terminal
+	frames []PaneInkFrame
+}
+
+func (t *Terminal) StartInkTrace() {
+	paneInkTrace.owner = t
+	paneInkTrace.frames = nil
+}
+func (t *Terminal) traceInk(cell glyphCell, y float32) {
+	if paneInkTrace.owner != t || cell.text != "@" || cell.bg != ui.RGB(0, 255, 0) {
+		return
+	}
+	sample := PaneInkFrame{y, t.follow}
+	f := paneInkTrace.frames
+	if len(f) == 0 || f[len(f)-1] != sample {
+		paneInkTrace.frames = append(f, sample)
+	}
+}
+func (t *Terminal) EndInkTrace() []PaneInkFrame {
+	paneInkTrace.owner = nil
+	return paneInkTrace.frames
+}

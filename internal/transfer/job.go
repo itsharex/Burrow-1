@@ -59,6 +59,7 @@ type Batch struct {
 }
 
 type Node struct {
+	StageSetupFailed               bool
 	StageDirectory                 string
 	MCPPath, MCPSide, MCPAction    string
 	Source, Destination, Temporary string

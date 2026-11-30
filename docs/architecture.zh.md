@@ -24,8 +24,6 @@
 | [internal/uikit](../internal/uikit/) | 共享展示组件与 UI 状态 |
 | [internal/theme](../internal/theme/) | 应用语义令牌、组件令牌及生成产物 |
 | [internal/termtheme](../internal/termtheme/) | Ghostty 配色解析、内置配色及终端偏好 |
-| [third_party/mygo-terminal](../third_party/mygo-terminal/) | 原生终端视图与最小本地扩展 |
-| [third_party/pkg-sftp](../third_party/pkg-sftp/) | SFTP 私有暂存文件创建扩展 |
 
 应用组合 UI 与业务，UIKit 只消费主题、显示数据和回调；网络、文件、凭据和后台任务由应用及协议层持有。
 
@@ -79,15 +77,8 @@ Unix 的本地元数据与权限位和 Windows 的 ACL 通过平台文件隔离�
 
 ## 终端与本地依赖
 
-Ghostty 维护终端状态，MyGo 绘制文字网格、选区、光标及原生滚动条。应用保留窗格布局、焦点、输入绑定、配色和上下栏；网格按正文实际字体和像素尺寸计算，并通知远端 PTY。
+Burrow 使用 MyGo v0.10.0 官方插件提供的 Ghostty VT 动态库。`internal/terminalpane` 从每个 SSH 会话唯一的终端网格绘制正文和栏下相邻行，并用同一套坐标处理选区、键盘和鼠标。字体度量和设备像素比例共同确定远端 PTY 的行列数。显示行为见[终端与配色](terminal-themes.zh.md)。
 
-`ViewportBackdrop` 读取同一帧的相邻历史行，按网格坐标连续补画到栏下；它不创建第二个终端，不移动真实视口。毛玻璃作为覆盖层绘制。显示行为见[终端与配色](terminal-themes.zh.md)。
-
-[go.mod](../go.mod) 用 `replace` 接入两个本地模块，主 MyGo 仍固定 v0.10.0：
-
-| 本地模块 | 扩展及维护依据 |
-|---|---|
-| `mygo-terminal` | 实时回滚上限、栏下历史补画与固定 Ghostty ABI；见 [FORK.md](../third_party/mygo-terminal/FORK.md) |
-| `pkg-sftp` | `Client.OpenFileMode` 在创建时传入权限；见 [FORK.md](../third_party/pkg-sftp/FORK.md) |
+SFTP 使用官方 `github.com/pkg/sftp`。覆盖受限文件时，传输层在目标旁创建并核验私有暂存目录。
 
 保留上游许可证、资源 manifest 和来源说明。主题与组件约定见[主题接入](theme-integration.zh.md)及[UIKit](uikit.zh.md)。

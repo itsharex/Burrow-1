@@ -66,7 +66,7 @@ Settings apply immediately and save after a short debounce. Save failures are re
 |---|---|
 | General | Language, startup restoration, last-tab behavior, and active-connection close confirmation |
 | Appearance | Light/dark/system, accent, reduced motion, and window translucency |
-| Terminal | [Fonts, colors, cursor, and scrollback](terminal-themes.md) |
+| Terminal | [Fonts, colors, and cursor](terminal-themes.md) |
 | File Transfer | Default local directory, concurrency, and name conflict policy |
 | Keyboard Shortcuts | Record bindings by group; Esc or clicking elsewhere cancels, Delete clears; replace conflicts or reset individual/all bindings |
 | Keys & Credentials | Startup unlock, password changes, managed keys, and saved credentials |

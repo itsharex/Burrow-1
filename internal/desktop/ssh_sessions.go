@@ -7,9 +7,12 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/zeroy1024/Burrow/internal/locales"
 	sshsession "github.com/zeroy1024/Burrow/internal/session"
 	"github.com/zeroy1024/Burrow/internal/sshclient"
+	"github.com/zeroy1024/Burrow/internal/terminalpane"
+	"github.com/zeroy1024/Burrow/internal/theme"
 )
 
 var errSSHConnectCanceled = locales.NewError(locales.MessageSshConnectionCancelled)
@@ -43,6 +46,47 @@ func (a *app) newSSHGroup(endpoint host) *sshConnectionGroup {
 		endpoint.session.GatewayRoute = &route
 	}
 	return &sshConnectionGroup{id: a.nextConnection, endpoint: endpoint, plan: plan, planErr: err}
+}
+
+// A reused connection can open its shell before the new pane has ever painted.
+func (a *app) initialSSHSize(session *remoteSession) (int, int) {
+	for _, tab := range a.tabs.Items {
+		if tab.Root.Find(session) == nil {
+			continue
+		}
+		size := tab.workspaceSize
+		if tab == a.currentTab() || size.X <= 0 {
+			size = a.sshAreaSize
+		}
+		if size.X <= 0 || size.Y <= 0 || a.sshAreaScale <= 0 {
+			break
+		}
+		minimum := minimumLayoutSize(tab.Root)
+		bounds := ui.Rect{W: max(size.X, minimum.X), H: max(size.Y, minimum.Y)}
+		var panes []panePlacement
+		var splits []splitPlacement
+		placeLayout(tab.Root, bounds, &panes, &splits)
+		for _, pane := range panes {
+			if pane.session != session {
+				continue
+			}
+			rect := pane.rect
+			if tab.Maximized && tab.Focused == session {
+				rect = bounds
+			}
+			surface := theme.Current().C
+			var header float32
+			if len(panes) > 1 {
+				header = surface.Pane.HeaderHeight
+			}
+			grid := terminalpane.Measure(rect.W, rect.H, header, surface.StatusBar.HeightPane, surface.Pane.ContentSide, a.sshFont(), a.sshAreaScale)
+			return grid.Columns, grid.Rows
+		}
+	}
+	if session.columns > 0 && session.rows > 0 {
+		return session.columns, session.rows
+	}
+	return 80, 24
 }
 
 func (a *app) connectSession(session *remoteSession) { a.startSSHSession(session, true) }
@@ -84,13 +128,7 @@ func (a *app) startSSHSession(session *remoteSession, refresh bool) {
 		showReconnectHint(session, false)
 	}
 	request.Ready = func(connection *sshclient.Connection) {
-		columns, rows := session.columns, session.rows
-		if columns == 0 {
-			columns = 80
-		}
-		if rows == 0 {
-			rows = 24
-		}
+		columns, rows := a.initialSSHSize(session)
 		var env []string
 		var initCommand string
 		if options := session.config.SSH; options != nil {

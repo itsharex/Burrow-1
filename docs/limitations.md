@@ -26,7 +26,6 @@ See [file management and transfers](file-transfer.md) for the complete behavior.
 
 ## Terminal
 
-- Scrollback counts physical display lines, but eviction of whole history pages introduces an error margin. The retained amount is not guaranteed to equal the setting exactly. Raising the limit cannot recover evicted history.
 - Custom imported colors at indices 16–255 are not passed to the native terminal; it retains its default indexed palette there.
 - The native terminal scrollbar and shared UIKit scrollbars have a consistent style but different dimensions and visibility durations.
 - The fallback drag Snapshot lacks a historical viewport position and cannot guarantee pixel-for-pixel alignment in the middle of history.

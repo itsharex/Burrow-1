@@ -1,4 +1,4 @@
-github.com/pkg/sftp v1.13.12 (Burrow local fork)
+github.com/pkg/sftp v1.13.13
 
 Copyright (c) 2013, Dave Cheney
 All rights reserved.

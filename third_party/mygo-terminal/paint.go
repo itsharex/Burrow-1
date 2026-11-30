@@ -745,8 +745,7 @@ func (v *view) cursorRect(p *ui.Painter, ox, oy, cw, ch float32) (r ui.Rect, c, 
 	if !cu.InView || !cu.Visible || v.preedit != "" {
 		return
 	}
-	blink := cu.Blinking && !v.reduceMotion
-	if v.focused && blink {
+	if v.focused && cu.Blinking {
 		elapsed := max(p.Now().Sub(v.blinkStart), 0)
 		p.After(blinkPeriod - elapsed%blinkPeriod)
 		if elapsed%(2*blinkPeriod) >= blinkPeriod {

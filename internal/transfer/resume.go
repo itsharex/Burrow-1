@@ -156,6 +156,13 @@ func preserveTransferPermissions(
 			node.Destination,
 		)
 	}
+	stager, isSFTP := target.(fileclient.PrivateStageDirectory)
+	verifyOwner := isSFTP && current.Mode.Perm()&0044 != 0044
+	if verifyOwner {
+		if err := stager.PreserveStageGroup(ctx, node.Temporary, node.Destination); err != nil {
+			return locales.Errorf(locales.MessageUnableToPreserveDestinationPermissionsFileNotCommitted, node.Destination, err)
+		}
+	}
 	if err := setter.Chmod(ctx, node.Temporary, mode); err != nil {
 		return locales.Errorf(locales.MessageUnableToPreserveDestinationPermissionsFileNotCommitted, node.Destination, err)
 	}
@@ -164,7 +171,7 @@ func preserveTransferPermissions(
 		return err
 	}
 	if staged.Symlink || staged.Directory || staged.Size != node.Entry.Size ||
-		!staged.ModeKnown || staged.Mode&mask != mode {
+		!staged.ModeKnown || staged.Mode&mask != mode || verifyOwner && staged.Owner != current.Owner {
 		return locales.Errorf(locales.MessageUnableToVerifyStagedFilePermissionsFileNotCommitted, node.Temporary)
 	}
 	node.Staged, node.Partial = &staged, &staged
@@ -223,18 +230,27 @@ func markTransferCommitted(job *Job, node *Node, run *Run) {
 }
 
 func discardTransferStage(ctx context.Context, target fileclient.Client, job *Job, node *Node) error {
+	absent, err := prepareStageCleanup(ctx, target, node)
+	if err != nil {
+		return err
+	}
 	if node.Temporary != "" {
-		if err := target.Remove(ctx, node.Temporary, false); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
+		if !absent[node.Temporary] {
+			if err := target.Remove(ctx, node.Temporary, false); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
 		}
 		delete(job.Temporary, node.Temporary)
 	}
 	if node.StageDirectory != "" {
-		if err := target.Remove(ctx, node.StageDirectory, true); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
+		if !absent[node.StageDirectory] {
+			if err := target.Remove(ctx, node.StageDirectory, true); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
 		}
 		delete(job.Temporary, node.StageDirectory)
 		node.StageDirectory = ""
+		node.StageSetupFailed = false
 	}
 	node.Temporary, node.Digest, node.Staged = "", "", nil
 	node.Partial, node.Checkpoint = nil, nil
@@ -286,13 +302,36 @@ func recoverTransferCommit(ctx context.Context, target fileclient.Client, job *J
 			err,
 		)
 	}
-	partial, partialErr := target.Stat(ctx, node.Temporary)
+	var partial fileclient.Entry
+	var partialErr error
+	if node.StageDirectory != "" {
+		err := checkStageDirectory(ctx, target, node)
+		if errors.Is(err, fileclient.ErrStageAbsent) {
+			partialErr = fs.ErrNotExist
+		} else if err != nil {
+			return uncertain(err)
+		}
+	}
+	if partialErr == nil {
+		partial, partialErr = target.Stat(ctx, node.Temporary)
+	}
 	if partialErr != nil && !errors.Is(partialErr, fs.ErrNotExist) {
 		return uncertain(partialErr)
 	}
 	partialExists := partialErr == nil
 	if partialExists && (partial.Symlink || partial.Directory || partial.Size < 0 || partial.Size > node.Entry.Size) {
 		return uncertain(locales.NewError(locales.MessageTheStagedFileTypeOrSizeHasChanged))
+	}
+	if _, ok := target.(fileclient.PrivateStageDirectory); ok && partialExists && stageNeedsReadAccess(node) && partial.Mode == 0600 {
+		if node.StageDirectory == "" {
+			if err := checkLegacyStage(ctx, target, node); err != nil {
+				return uncertain(err)
+			}
+		}
+		if !matchesStageBaseline(node, partial) {
+			return uncertain(locales.NewError(locales.MessageTheVerifiedStagedFileHasChanged))
+		}
+		recordPrivateStageMode(node)
 	}
 	if partialExists && node.Staged != nil && !sameTransferEntry(partial, *node.Staged) {
 		return uncertain(locales.NewError(locales.MessageTheVerifiedStagedFileHasChanged))
@@ -319,6 +358,12 @@ func recoverTransferCommit(ctx context.Context, target fileclient.Client, job *J
 	if node.Digest == "" {
 		return uncertain(locales.NewError(locales.MessageTheCommitCheckpointIsMissingItsDigest))
 	}
+	if _, ok := target.(fileclient.PrivateStageDirectory); ok && partialExists && node.Approved != nil && entry.ModeKnown && entry.Mode.Perm()&0400 == 0 && sameTransferEntry(entry, *node.Approved) && entry.Owner == node.Approved.Owner {
+		// A successful SFTP rename consumes the stage. A surviving stage and
+		// the approved write-only target can retry without reading the original.
+		node.Committing = false
+		return nil
+	}
 	digest, err := hashTransferFile(ctx, target, node.Destination, node.Entry.Size)
 	if err != nil {
 		return uncertain(locales.Errorf(locales.MessageUnableToReadBackTheDestinationForVerification, err))
@@ -338,8 +383,14 @@ func recoverTransferCommit(ctx context.Context, target fileclient.Client, job *J
 		return uncertain(locales.NewError(locales.MessageTheDestinationContentsDoNotMatch))
 	}
 	if partialExists {
-		if err := target.Remove(ctx, node.Temporary, false); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return uncertain(locales.Errorf(locales.MessageDestinationContentsVerifiedButTheStagedCopyCouldNotBeCleanedUp, err))
+		absent, err := prepareStageCleanup(ctx, target, node)
+		if err != nil {
+			return uncertain(err)
+		}
+		if !absent[node.Temporary] {
+			if err := target.Remove(ctx, node.Temporary, false); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return uncertain(locales.Errorf(locales.MessageDestinationContentsVerifiedButTheStagedCopyCouldNotBeCleanedUp, err))
+			}
 		}
 	}
 	markTransferCommitted(job, node, run)

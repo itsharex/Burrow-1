@@ -41,7 +41,6 @@ type appPreferences struct {
 	TermBackground       string            `json:"termBackground"`
 	Term                 termtheme.Prefs   `json:"term"`
 	LineHeightEdited     bool              `json:"lineHeightEdited"`
-	ScrollbackLines      int               `json:"scrollbackLines"`
 	DefaultLocalDir      string            `json:"defaultLocalDir"`
 	TransferParallel     int               `json:"transferParallel"`
 	ConflictPolicy       string            `json:"conflictPolicy"`
@@ -92,7 +91,7 @@ func (a *app) loadAppPreferences() error {
 		AppTheme: "system", Accent: "#0a84ff", ReduceMotion: "system", Translucency: true,
 		TermMode: a.terminal.mode.String(), TermFollowLight: a.terminal.followLight,
 		TermFollowDark: a.terminal.followDark, TermBackground: a.terminal.prefs.Background.String(),
-		Term: a.terminal.prefs, ScrollbackLines: 4000, DefaultLocalDir: "~", TransferParallel: 3,
+		Term: a.terminal.prefs, DefaultLocalDir: "~", TransferParallel: 3,
 		ConflictPolicy: "ask", Keymap: map[string]string{},
 		LastSettingsTab: "terminal", ModalAdvancedOpen: map[string]bool{},
 	}
@@ -182,9 +181,6 @@ func (a *app) validateAppPreferences() error {
 	}
 	if p.TransferParallel < 1 || p.TransferParallel > 8 {
 		return locales.NewError(locales.MessageConcurrentTransfersMustBeBetweenAnd)
-	}
-	if p.ScrollbackLines < 1000 || p.ScrollbackLines > 200000 {
-		return locales.NewError(locales.MessageScrollbackMustBeBetweenAndLines)
 	}
 	if p.Accent != "system" {
 		if _, err := termtheme.ParseColor(p.Accent); err != nil {

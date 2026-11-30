@@ -45,7 +45,7 @@
 
 应用主题负责导航、控件、窗格及布局；[internal/termtheme](../internal/termtheme/) 负责终端前景、背景、ANSI 色、光标与选区。二者独立，切换应用明暗不会重置字体或固定终端配色。
 
-`TerminalBackground` 决定终端实际底色，正文铺底、栏下补画和渐隐着色必须一致。`TerminalChrome` 按实际背景选择周边 UI 的明暗与中性文字颜色；缓存与强调色失效由应用持有。
+`TerminalBackground` 决定终端实际底色，正文铺底、栏下取样和渐隐着色必须一致。`TerminalChrome` 按实际背景选择周边 UI 的明暗与中性文字颜色；缓存与强调色失效由应用持有。
 
 终端布局间距由 `C.Pane.ContentSide` 提供。上/下模糊只覆盖各自栏的高度；历史文字补画范围按实际网格边界确定，不能把栏边缘直接当作文字裁剪边界。
 

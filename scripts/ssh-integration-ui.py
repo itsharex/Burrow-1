@@ -286,6 +286,15 @@ func dockerIntegrationMenu(items []*mygo.MenuItem) []*mygo.MenuItem {
             {Label:"Reconnect", Click:func(*mygo.MenuItem,*mygo.Window){
                 a:=dockerIntegrationApp; if a!=nil && a.currentTab()!=nil { a.connectSession(a.currentTab().Focused); a.window.Invalidate() }
             }},
+            {Label:"52 by 34 pane", Click:func(*mygo.MenuItem,*mygo.Window){
+                a:=dockerIntegrationApp;s:=a.currentTab().Focused;w:=a.window.ContentBounds()
+                a.window.SetContentSize(w.Width+2*(432-int(s.contentWidth)),w.Height+723-int(s.contentHeight))
+            }},
+            {Label:"Measure pane ink", Click:func(*mygo.MenuItem,*mygo.Window){capturePaneInk(dockerIntegrationApp)}},
+            {Label:"Start pane trace", Click:func(*mygo.MenuItem,*mygo.Window){dockerIntegrationApp.currentTab().Focused.terminal.view.StartInkTrace();dockerIntegrationApp.window.Invalidate()}},
+            {Label:"End pane trace", Click:func(*mygo.MenuItem,*mygo.Window){
+                paneProbeResult("pane-trace.json",dockerIntegrationApp.currentTab().Focused.terminal.view.EndInkTrace())
+            }},
             {Label:"Large window", Click:func(*mygo.MenuItem,*mygo.Window){
                 if a:=dockerIntegrationApp; a!=nil { a.window.SetContentSize(1560,900) }
             }},
@@ -474,10 +483,6 @@ func legacyCredentialStore() mygo.SecretsModule {return mygo.Secrets.Service("de
     mygo_dir = Path(tempfile.mkdtemp(prefix="mygo-sdk-", dir=overlay_dir))
     shutil.copytree(Path(module["Dir"]), mygo_dir, dirs_exist_ok=True)
     modfile = (repo / "go.mod").read_text()
-    for module_name, relative in (("github.com/egoist/mygo/burrow-terminal", "third_party/mygo-terminal"),
-                                  ("github.com/pkg/sftp", "third_party/pkg-sftp")):
-        modfile = replace_once(modfile, "replace " + module_name + " => ./" + relative,
-                               "replace " + module_name + " => " + json.dumps(str(repo / relative)))
     modfile += "\nreplace github.com/egoist/mygo => " + json.dumps(str(mygo_dir)) + "\n"
     (overlay_dir / "integration.mod").write_text(modfile)
     shutil.copyfile(repo / "go.sum", overlay_dir / "integration.sum")
@@ -613,6 +618,14 @@ func (secrets) DeleteSecret(service, account string) error {
     if err != nil {''')
     replacement.write_text(content)
     mapping[str(original)] = str(replacement)
+    pane_view = repo / "internal/terminalpane/view.go"
+    instrumented = replace_once(pane_view.read_text(), "p.Glyphs(glyphs, rect.X, y+t.baseline, fg)",
+                                "p.Glyphs(glyphs, rect.X, y+t.baseline, fg)\n t.traceInk(cell,y-r.Y)")
+    pane_probe = overlay_dir / "pane-view.go"
+    pane_probe.write_text(instrumented)
+    mapping[str(pane_view)] = str(pane_probe)
+    mapping[str(repo / "internal/terminalpane/zz_pane_observation.go")] = str(repo / "dev/ssh-integration/pane-observation.go.in")
+    mapping[str(repo / "internal/desktop/zz_pane_capture.go")] = str(repo / "dev/ssh-integration/pane-capture.go.in")
     extra = overlay_dir / "integration_probe.go"
     extra.write_text(PROBE_SOURCE)
     mapping[str(repo / "internal/desktop/zz_docker_integration_probe.go")] = str(extra)
@@ -1111,7 +1124,7 @@ class Driver:
             self.click("关闭选项卡")
         self.wait("closed tab", lambda: self.snapshot()["Tabs"] == before - 1)
 
-    def check_grid(self):
+    def check_grid(self, *, first_frame=False):
         def settled():
             s = self.focused()
             return s if s and s["Columns"] == s["TerminalColumns"] and s["Rows"] == s["TerminalRows"] and s["Columns"] > 0 else None
@@ -1119,6 +1132,9 @@ class Driver:
         marker = "__GRID_" + str(self.counter) + "__"
         self.command("printf '\\n" + marker + "%s__END__\\n' \"$(stty size)\"")
         self.output("\n" + marker + str(s["Rows"]) + " " + str(s["Columns"]) + "__END__\n")
+        if first_frame:
+            self.command("printf '\\n" + marker + "FIRST%s__END__\\n' \"$BURROW_INITIAL_GRID\"")
+            self.output("\n" + marker + "FIRST" + str(s["Rows"]) + " " + str(s["Columns"]) + "__END__\n")
         return s["Columns"], s["Rows"]
 
     def run(self):
@@ -1146,8 +1162,8 @@ class Driver:
         self.focus_terminal()
         self.command("printf '\\n%s\\n' BURROW_NATIVE_OK")
         self.output("\nBURROW_NATIVE_OK\n")
-        self.check_grid()
-        print("PASS native UI: password, trust, keyboard, remote PTY size")
+        self.check_grid(first_frame=True)
+        print("PASS native UI: password, trust, keyboard, initial and current remote PTY size")
 
         self.command("vim -Nu NONE -n")
         self.wait("vim alternate screen", lambda: any(marker in (self.focused() or {}).get("Text", "")
@@ -1201,9 +1217,11 @@ class Driver:
         self.command("printf '\\n__OLD_VAR__%s__END__\\n' \"${BURROW_UI_VARIABLE-unset}\"")
         self.output("\n__OLD_VAR__alpha__END__\n")
         self.focus_terminal(session_id=new_id)
-        split_grid = self.check_grid()
+        split_grid = self.check_grid(first_frame=True)
         if original_grid == split_grid:
             raise RuntimeError("split did not change the terminal grid")
+        from ssh_e2e_terminal import check_scrollback
+        check_scrollback(self, new_id)
         self.menu("Large window")
         self.wait("window resize grid", lambda: ((self.focused() or {}).get("Columns"), (self.focused() or {}).get("Rows")) != split_grid)
         self.check_grid()

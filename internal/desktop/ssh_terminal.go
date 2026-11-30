@@ -9,22 +9,21 @@ import (
 
 	"github.com/zeroy1024/Burrow/internal/locales"
 	"github.com/zeroy1024/Burrow/internal/sshclient"
+	"github.com/zeroy1024/Burrow/internal/terminalpane"
 	"github.com/zeroy1024/Burrow/internal/termtheme"
-	"github.com/zeroy1024/Burrow/internal/theme"
 	"github.com/zeroy1024/Burrow/internal/uikit"
 
-	nativeterm "github.com/egoist/mygo/burrow-terminal"
+	nativeterm "github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 )
 
 type sshTerminal struct {
-	view            *nativeterm.Terminal
-	colors          nativeterm.Theme
-	font            nativeterm.Font
-	cursor          termtheme.CursorShape
-	blink           bool
-	scrollbackLines int
-	capture         terminalCaptureFrame
+	view    *terminalpane.Terminal
+	colors  nativeterm.Theme
+	font    nativeterm.Font
+	cursor  termtheme.CursorShape
+	blink   bool
+	capture terminalCaptureFrame
 }
 
 // The emulator consumes saved history before reading any new remote output.
@@ -67,7 +66,8 @@ func (a *app) attachSSH(session *remoteSession, run *sshRuntime) {
 	}
 	var outputPending atomic.Bool
 	transport := &sshTerminalConn{
-		Conn: run.Stream(), reader: io.MultiReader(bytes.NewReader(history), run.Stream()),
+		Conn:   run.Stream(),
+		reader: io.MultiReader(bytes.NewReader(history), run.Stream()),
 		activity: func() {
 			// Collapse bursts of output into one UI notification per pending frame.
 			if !outputPending.CompareAndSwap(false, true) {
@@ -90,15 +90,12 @@ func (a *app) attachSSH(session *remoteSession, run *sshRuntime) {
 	}
 	prefs := a.terminal.prefs
 	blink := prefs.CursorBlink
-	scrollbackLines := a.prefs.ScrollbackLines
 	columns, rows := run.Stream().Size()
-	var view *nativeterm.Terminal
-	view, err := nativeterm.New(nativeterm.Options{
-		Columns: columns, Rows: rows,
+	var view *terminalpane.Terminal
+	view, err := terminalpane.New(nativeterm.Options{
 		Conn: transport, Font: a.sshFont(), Theme: a.sshColors(session),
-		Cursor: nativeterm.CursorStyle(prefs.CursorShape), NoBlink: !blink, ScrollbackLines: scrollbackLines,
+		Cursor: nativeterm.CursorStyle(prefs.CursorShape), NoBlink: !blink,
 		Transparent:      true,
-		Padding:          nativeterm.Padding{X: theme.Current().C.Pane.ContentSide, Y: -1},
 		NoClipboardWrite: true, ClipboardRead: nativeterm.ClipboardDeny,
 		OnBell: func() {
 			a.window.Update(func() {
@@ -113,6 +110,9 @@ func (a *app) attachSSH(session *remoteSession, run *sshRuntime) {
 				run.detachServices()
 				if session.terminal == nil || session.terminal.view != view {
 					return
+				}
+				if paneErr := view.Err(); paneErr != nil {
+					err = paneErr
 				}
 				// The terminal has just written [Disconnected]; a message, if any, follows it.
 				afterMessage := false
@@ -136,7 +136,7 @@ func (a *app) attachSSH(session *remoteSession, run *sshRuntime) {
 			a.connectSession(session)
 			return true
 		},
-	})
+	}, columns, rows, a.window.Invalidate)
 	if err != nil {
 		run.detachServices()
 		run.Close()
@@ -144,9 +144,10 @@ func (a *app) attachSSH(session *remoteSession, run *sshRuntime) {
 		showSSHMessage(session, locales.MessageUnableToStartTerminal()+err.Error())
 		return
 	}
+	session.columns, session.rows = columns, rows
 	session.terminal = &sshTerminal{
 		view: view, colors: *a.sshColors(session), font: a.sshFont(),
-		cursor: prefs.CursorShape, blink: blink, scrollbackLines: scrollbackLines,
+		cursor: prefs.CursorShape, blink: blink,
 	}
 	session.focusPending = a.sshSessionFocused(session)
 	session.output, session.state = nil, connected
@@ -192,7 +193,7 @@ func (a *app) syncSSHTerminal(session *remoteSession) {
 	live := session.terminal
 	colors, font := a.sshColors(session), a.sshFont()
 	if *colors != live.colors {
-		live.view.SetTheme(colors, nil)
+		live.view.SetTheme(colors)
 		live.colors = *colors
 	}
 	if font.Family != live.font.Family || font.Size != live.font.Size || font.LineHeight != live.font.LineHeight {
@@ -212,9 +213,8 @@ func (a *app) syncSSHTerminal(session *remoteSession) {
 
 // sshTerminalView supplies the native text surface; its caller retains the pane
 // geometry, clipping, opacity and chrome already used by the prototype.
-func (a *app) sshTerminalView(c *ui.Context, session *remoteSession) ui.Element {
-	a.syncSSHTerminal(session)
-	output := nativeterm.ViewWithReducedMotion(c, session.terminal.view, a.reduceMotion(c)).
+func (a *app) sshTerminalView(c *ui.Context, session *remoteSession, header, footer, side float32) ui.Element {
+	output := terminalpane.View(c, session.terminal.view, header, footer, side).
 		Bind(&session.focus).Label(session.endpoint.name + locales.MessageSshTerminal())
 	if session.focusPending {
 		if a.sshSessionFocused(session) {

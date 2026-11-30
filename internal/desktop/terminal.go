@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/zeroy1024/Burrow/internal/locales"
+	"github.com/zeroy1024/Burrow/internal/terminalpane"
 	"github.com/zeroy1024/Burrow/internal/theme"
 	"github.com/zeroy1024/Burrow/internal/uikit"
 
-	nativeterm "github.com/egoist/mygo/burrow-terminal"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 )
@@ -19,6 +19,8 @@ import (
 func (a *app) terminals(c *ui.Context, size ui.Point) {
 	t := theme.Current()
 	area := ui.Box(c).Key("terminals").Grow(1).MinWidth(0).MinHeight(0).Bind(&a.workArea)
+	a.sshAreaSize = size
+	area.DrawOver(func(p *ui.Painter, _ ui.Rect) { a.sshAreaScale = p.Scale() })
 	tab := a.currentTab()
 	if tab == nil {
 		a.splash.pose(c, area, splashMainPane)
@@ -156,6 +158,11 @@ func (a *app) terminalPane(c *ui.Context, tab *workspaceTab, placement panePlace
 	s := a.sessionScheme(placement.session)
 	prefs := a.terminal.prefs
 	colors := uikit.ResolveTerminalColors(s, prefs.Background)
+	if live := placement.session.terminal; live != nil {
+		a.syncSSHTerminal(placement.session)
+		native := live.view.Background()
+		colors.Background.R, colors.Background.G, colors.Background.B = native.R, native.G, native.B
+	}
 	terminalBackground := colors.Background
 	background := uikit.Color(terminalBackground)
 	surface := terminalSurface(terminalBackground)
@@ -164,15 +171,14 @@ func (a *app) terminalPane(c *ui.Context, tab *workspaceTab, placement panePlace
 	h := session.endpoint
 	count := tab.Root.Count()
 	multiple := count > 1
-	contentGap := p.ContentSide
-	topPadding := contentGap
-	bottomPadding := status.HeightPane + contentGap
+	var headerHeight float32
 	// An agent's record has the header band of a split pane for its label,
 	// so that the label never lies over the transcript.
 	headed := multiple || session.agent != nil
 	if headed {
-		topPadding += p.HeaderHeight
+		headerHeight = p.HeaderHeight
 	}
+	topPadding, bottomPadding := headerHeight+p.ContentSide, status.HeightPane+p.ContentSide
 	// Keep the wrapper in the split layout while the SDK fades an inert copy.
 	pane := ui.Box(c).Key(session).Absolute().Left(rect.X).Top(rect.Y).Size(rect.W, rect.H).
 		PassThrough().Bind(&session.frame)
@@ -203,8 +209,8 @@ func (a *app) terminalPane(c *ui.Context, tab *workspaceTab, placement panePlace
 			session.contentWidth, session.contentHeight = rect.W, rect.H
 		}
 		if session.terminal == nil {
-			session.columns = max(1, int((rect.W-2*p.ContentSide)/a.cellWidth))
-			session.rows = max(1, int((rect.H-topPadding-bottomPadding)/prefs.LineHeight))
+			grid := terminalpane.NewLayout(rect.W, rect.H, headerHeight, status.HeightPane, p.ContentSide, a.cellWidth, prefs.LineHeight)
+			session.columns, session.rows = grid.Columns, grid.Rows
 		}
 	} else if layoutMoving {
 		c.After(p.FrameInterval)
@@ -254,13 +260,12 @@ func (a *app) terminalPane(c *ui.Context, tab *workspaceTab, placement panePlace
 			}
 			body.Children(func() {
 				if session.terminal != nil {
-					output := a.sshTerminalView(c.Key("live-output"), session).
-						Absolute().Left(0).Top(topPadding).Width(session.contentWidth).
-						Height(max(1, session.contentHeight-topPadding-bottomPadding)).Opacity(appearance.Opacity)
+					output := a.sshTerminalView(c.Key("live-output"), session, headerHeight, status.HeightPane, p.ContentSide).
+						Absolute().Left(0).Top(0).Size(session.contentWidth, session.contentHeight).Opacity(appearance.Opacity)
 					if animatingBounds {
 						output.Cache()
 					}
-					a.recordTerminalCapture(c, session, output, card, topPadding, bottomPadding)
+					a.recordTerminalCapture(c, session, output, card, headerHeight, status.HeightPane)
 					if appearance.Saturation != 1 {
 						output.Effect(terminalSaturation.Effect(shader.Options{Uniforms: map[string]any{"Saturation": appearance.Saturation}}))
 					}
@@ -308,25 +313,14 @@ func (a *app) terminalPane(c *ui.Context, tab *workspaceTab, placement panePlace
 					})
 				}
 			})
-			if session.terminal != nil {
-				var backdropOptions nativeterm.ViewportBackdropOptions
-				if translucent && !animatingBounds {
-					backdropOptions.Bottom, backdropOptions.Gap = status.HeightPane, contentGap
-					if headed {
-						backdropOptions.Top = p.HeaderHeight
-					}
-				}
-				backdrop := nativeterm.ViewportBackdrop(c.Key("live-backdrop"), session.terminal.view, backdropOptions).
-					Absolute().Fill().Opacity(appearance.Opacity)
-				if appearance.Saturation != 1 {
-					backdrop.Effect(terminalSaturation.Effect(shader.Options{Uniforms: map[string]any{"Saturation": appearance.Saturation}}))
-				}
-			}
 			if !animatingBounds {
+				edge := uikit.ScrollFadeProps{Background: background, Translucent: translucent}
 				if headed {
-					a.terminalScrollEdge(c, p.HeaderHeight, false, background)
+					edge.Height = p.HeaderHeight
+					uikit.ScrollFade(c.Key("header-glass"), uikit.EdgeTop, edge)
 				}
-				a.terminalScrollEdge(c, status.HeightPane, true, background)
+				edge.Height = status.HeightPane
+				uikit.ScrollFade(c.Key("footer-glass"), uikit.EdgeBottom, edge)
 			}
 			var header ui.Element
 			if multiple {
@@ -442,15 +436,4 @@ func (a *app) terminalPane(c *ui.Context, tab *workspaceTab, placement panePlace
 	}
 	a.paneDrop(c, pane, session, true)
 	return pane
-}
-
-func (a *app) terminalScrollEdge(c *ui.Context, barHeight float32, bottom bool, background ui.Color) {
-	edge := uikit.EdgeTop
-	if bottom {
-		edge = uikit.EdgeBottom
-	}
-	uikit.ScrollFade(c, edge, uikit.ScrollFadeProps{
-		Height: barHeight, Background: background,
-		Translucent: a.translucencyEnabled(c),
-	})
 }

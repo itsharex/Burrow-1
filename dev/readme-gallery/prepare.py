@@ -28,14 +28,6 @@ content = content.replace("os.UserConfigDir()", "galleryUserConfigDir()")
 content += "\nfunc galleryUserConfigDir() (string, error) { return " + json.dumps(str(work / "sdk-config")) + ", nil }\n"
 paths.write_text(content)
 modfile = (repo / "go.mod").read_text()
-for module_name, directory in [
-    ("github.com/egoist/mygo/burrow-terminal", "third_party/mygo-terminal"),
-    ("github.com/pkg/sftp", "third_party/pkg-sftp"),
-]:
-    modfile = modfile.replace(
-        f"replace {module_name} => ./{directory}",
-        f"replace {module_name} => " + json.dumps(str(repo / directory)),
-    )
 modfile += "\nreplace github.com/egoist/mygo => " + json.dumps(str(sdk)) + "\n"
 (work / "gallery.mod").write_text(modfile)
 shutil.copyfile(repo / "go.sum", work / "gallery.sum")

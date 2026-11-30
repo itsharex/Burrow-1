@@ -14,7 +14,6 @@ type NumberInputProps struct {
 	Label          string
 	Min, Max, Step float64
 	Width          float32
-	Grouped        bool
 }
 
 // NumberInput keeps partial text edits while allowing the field width to differ
@@ -27,13 +26,7 @@ func NumberInput(c *ui.Context, value *float64, props NumberInputProps) bool {
 		decimals = len(stepText) - strings.IndexByte(stepText, '.') - 1
 	}
 	format := func(v float64) string {
-		text := strconv.FormatFloat(v, 'f', decimals, 64)
-		if props.Grouped {
-			for index := len(text) - 3; index > 0; index -= 3 {
-				text = text[:index] + " " + text[index:]
-			}
-		}
-		return text
+		return strconv.FormatFloat(v, 'f', decimals, 64)
 	}
 	text := ui.Local(row, "uikit.number.text", func() string { return format(*value) })
 	previous, previousText := *value, *text

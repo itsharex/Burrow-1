@@ -15,7 +15,7 @@ mise exec -- go run .
 
 普通 `go run` 使用 Burrow Dev 数据目录与独立凭据命名空间，正式打包使用 Burrow。数据模型、备份及旧格式边界见[数据与凭据](storage.zh.md)。SQLite 驱动固定为 `modernc.org/sqlite v1.61.1`，不要求系统 SQLite 或 CGo。
 
-首次运行或构建需要下载固定终端插件的原生 Ghostty VT 库，后续使用缓存。主模块为 `github.com/zeroy1024/Burrow`，普通 `go run .` 生成的可执行文件名为 `Burrow`，应用仍使用独立的 Burrow Dev 数据命名空间。本地终端分支为 `github.com/egoist/mygo/burrow-terminal`，保留 MyGo 前缀以满足 SDK 内部包导入约束。
+首次运行或构建需要下载固定终端插件的原生 Ghostty VT 库，后续使用缓存。主模块为 `github.com/zeroy1024/Burrow`，普通 `go run .` 生成的可执行文件名为 `Burrow`，应用仍使用独立的 Burrow Dev 数据命名空间。
 
 ## 界面图标
 
@@ -86,15 +86,6 @@ mise exec -- go build ./...
 git diff --check
 ```
 
-本地终端扩展是嵌套 Go module，不会随根目录的 `./...` 自动运行其测试。修改该模块时另行执行：
-
-```sh
-mise exec -- go -C third_party/mygo-terminal test ./...
-mise exec -- go -C third_party/mygo-terminal test -race ./...
-mise exec -- go -C third_party/mygo-terminal vet ./...
-mise exec -- go -C third_party/mygo-terminal build ./...
-```
-
 只读格式检查可使用 `gofmt -l` 配合本次修改的 Go 文件；不要通过全仓格式化覆盖无关改动。暂存后执行 `git diff --cached --check`，以包含新增文件。
 
 若受限环境无法写入默认 Go 构建缓存，可为相应命令指定任务缓存目录，例如：
@@ -107,7 +98,7 @@ GOCACHE=/private/tmp/burrow-go-build mise exec -- go test ./...
 
 ## GitHub CI
 
-[提交检查](../.github/workflows/check.yml)在分支 push、PR 和手动触发时运行，使用托管 `ubuntu-24.04`。检查范围包括 Go 格式、Python 语法、根模块与终端扩展的已有 race 测试和 vet、Linux 编译、Windows 双架构交叉编译；另检查第三方许可汇总、中英文语言资源及生成文件一致性，并使用固定版本、校验 SHA-256 的 Gitleaks 扫描工作文件和检出仓库的全部历史引用。检出保留完整历史且不持久化凭据；工作流仅授予 `contents: read`，使用普通 `pull_request`，无需提供自定义仓库 Secret。
+[提交检查](../.github/workflows/check.yml)在分支 push、PR 和手动触发时运行，使用托管 `ubuntu-24.04`。检查范围包括 Go 格式、Python 语法、根模块的 race 测试和 vet、Linux 编译、Windows 双架构交叉编译；另检查第三方许可汇总、中英文语言资源及生成文件一致性，并使用固定版本、校验 SHA-256 的 Gitleaks 扫描工作文件和检出仓库的全部历史引用。检出保留完整历史且不持久化凭据；工作流仅授予 `contents: read`，使用普通 `pull_request`，无需提供自定义仓库 Secret。
 
 [编译打包](../.github/workflows/package.yml)由 `v*` 标签推送触发，也可在 Actions 中手动运行并填写已存在的版本标签。两种入口都检出指定标签的源码，并要求标签与 `mygo.json` 一致，例如版本 `0.1.9` 对应 `v0.1.9`。手动入口可在修复工作流后重建原版本，无需移动标签。Windows 使用托管 `ubuntu-24.04` 交叉构建 amd64/arm64 的 NSIS 安装程序，并通过 `7zip` 包提供的 `7z` 解包校验；macOS 使用托管 Apple Silicon `macos-15` 构建 ARM64 DMG。安装程序校验包括 EXE、DLL 和两个许可文件，macOS 校验 APP 内许可资源及 DMG。两个构建任务只有 `contents: read`，产物作为 Actions 附件保留 14 天；随后由单独的汇总任务核对清单与文件、生成 `SHA256SUMS`，并上传到该标签的 Release 草稿。只有汇总任务持有 `contents: write`。
 
@@ -161,7 +152,7 @@ GitHub Release 说明统一先放完整英文内容，再放对应的简体中�
 
 ## CI 任务细节
 
-`pkg-sftp` 保留上游格式，不纳入格式门禁；其独立模块执行 vet 时关闭 `stdmethods`：上游的 `RawPacket.ReadFrom` 和 `RequestPacket.ReadFrom` 接收缓冲区与长度限制，并非 `io.ReaderFrom`，该分析项会误报。其余 vet 分析项保留，应用和终端扩展仍执行完整 vet。原生 UI、视觉验收及需要 Docker 服务的 SSH/FTP 集成测试不在这个基础提交检查中。
+原生 UI、视觉验收及需要 Docker 服务的 SSH/FTP 集成测试不在这个基础提交检查中。
 
 Windows 打包任务安装 NSIS、7-Zip 后调用同一 `mise run build` 入口。它会解开两个架构的安装程序，核对其中的 EXE/DLL 与本次构建完全一致，并核对更新清单的版本和归档大小。缺少安装程序时任务失败，不能以只生成便携包算作打包完成。
 

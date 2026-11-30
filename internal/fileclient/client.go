@@ -12,6 +12,12 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
+// ErrStageAbsent is returned only for a confirmed missing leaf in a verified parent.
+var ErrStageAbsent = errors.New("verified staging object does not exist")
+
+// ErrPendingStageFile identifies the verified empty slot from an interrupted exclusive create.
+var ErrPendingStageFile = errors.New("verified empty pending SFTP staging file")
+
 var ErrNotDirectory = errors.New("not a directory")
 
 type Entry struct {
@@ -40,7 +46,7 @@ type PermissionPreserver interface {
 }
 
 // PrivateStageWriter restricts a staging file to 0600 before returning a writer.
-// create requests exclusive creation; otherwise the file must already exist.
+// Creation is exclusive inside a verified private directory; an existing file may be a legacy part.
 // created reports confirmed creation even when a later permission check fails,
 // so callers can track their own file without claiming an EXCL conflict's file.
 type PrivateStageWriter interface {
@@ -52,6 +58,27 @@ type PrivateStageWriter interface {
 // allowing cleanup of this call's directory without taking over existing paths.
 type PrivateDirectoryMaker interface {
 	MkdirPrivate(ctx context.Context, name string) (created bool, err error)
+}
+
+// StageDirectoryUse determines which children a journaled directory may contain.
+type StageDirectoryUse uint8
+
+const (
+	StageEmpty StageDirectoryUse = iota
+	StageWithContent
+	StageCreatePending
+	StageCancelPending
+	StageRemoveEmpty
+)
+
+// PrivateStageDirectory verifies the trust boundary before resuming or cleaning a staged upload.
+// A pending exclusive create can reclaim the empty reserved slot, never other contents.
+type PrivateStageDirectory interface {
+	PrivateDirectoryMaker
+	CheckPrivateDirectory(ctx context.Context, name string, use StageDirectoryUse) error
+	// finalMode is the previously verified mode of a fully staged legacy overwrite.
+	CheckLegacyStage(ctx context.Context, name string, finalMode fs.FileMode) error
+	PreserveStageGroup(ctx context.Context, stage, destination string) error
 }
 
 type DirectoryResolver interface {

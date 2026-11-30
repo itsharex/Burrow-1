@@ -142,7 +142,7 @@ func (a *app) paneDragHandle(c *ui.Context, source ui.Element, transfer paneTran
 		grab: ui.Point{X: a.pointer.X - r.X, Y: a.pointer.Y - r.Y}, order: []*workspaceTab{}, morphSeed: kind == dragPane,
 	}
 	if kind == dragPane {
-		d.viewport = terminalDragViewportFor(transfer.session)
+		d.viewport = terminalDragViewportFor(transfer.tab, transfer.session)
 	}
 	if transfer.fromTab {
 		d.order = slices.Clone(a.tabs.Items)
@@ -210,7 +210,7 @@ func (a *app) tabStripTarget(c *ui.Context, parts uikit.TabsResult) {
 			d = &paneDragState{kind: dragPane, session: source.session, originTab: source.tab, origin: origin,
 				grab: ui.Point{X: t.C.DragGhost.Width / 2, Y: t.C.Desktop.DragGrabY}, morphSeed: true,
 				paneRect: ui.Rect{X: origin.X, Y: origin.Y, W: t.C.DragGhost.Width, H: t.C.DragGhost.Height},
-				viewport: terminalDragViewportFor(source.session)}
+				viewport: terminalDragViewportFor(source.tab, source.session)}
 			a.drag = d
 		}
 		d.overTabs = true
@@ -648,8 +648,9 @@ func (a *app) dockSession(tab *workspaceTab, target *remoteSession, value any, p
 	var localReorder bool
 	switch source := value.(type) {
 	case hostDrag:
-		session = a.newSession(source.id)
+		session = a.newDisconnectedSession(source.id, a.hosts[source.id], false, nil)
 		tab.Root.Find(target).Insert(session, zone)
+		a.startSSHSession(session, false)
 	case paneTransfer:
 		session = source.session
 		if zone == dropCenter && !source.fromTab {

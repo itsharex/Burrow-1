@@ -69,21 +69,22 @@ type SavedTask struct {
 }
 
 type SavedNode struct {
-	StageDirectory string            `json:"stageDirectory,omitempty"`
-	Source         string            `json:"source"`
-	Destination    string            `json:"destination,omitempty"`
-	Temporary      string            `json:"temporary,omitempty"`
-	Entry          fileclient.Entry  `json:"entry"`
-	Committing     bool              `json:"committing,omitempty"`
-	Staged         *fileclient.Entry `json:"staged,omitempty"`
-	Partial        *fileclient.Entry `json:"partial,omitempty"`
-	Checkpoint     *Checkpoint       `json:"checkpoint,omitempty"`
-	Digest         string            `json:"digest,omitempty"`
-	Approved       *fileclient.Entry `json:"approved,omitempty"`
-	Children       []*SavedNode      `json:"children,omitempty"`
-	Total          int64             `json:"total"`
-	Done           bool              `json:"done,omitempty"`
-	Skipped        bool              `json:"skipped,omitempty"`
+	StageSetupFailed bool              `json:"stageSetupFailed,omitempty"`
+	StageDirectory   string            `json:"stageDirectory,omitempty"`
+	Source           string            `json:"source"`
+	Destination      string            `json:"destination,omitempty"`
+	Temporary        string            `json:"temporary,omitempty"`
+	Entry            fileclient.Entry  `json:"entry"`
+	Committing       bool              `json:"committing,omitempty"`
+	Staged           *fileclient.Entry `json:"staged,omitempty"`
+	Partial          *fileclient.Entry `json:"partial,omitempty"`
+	Checkpoint       *Checkpoint       `json:"checkpoint,omitempty"`
+	Digest           string            `json:"digest,omitempty"`
+	Approved         *fileclient.Entry `json:"approved,omitempty"`
+	Children         []*SavedNode      `json:"children,omitempty"`
+	Total            int64             `json:"total"`
+	Done             bool              `json:"done,omitempty"`
+	Skipped          bool              `json:"skipped,omitempty"`
 }
 
 type MCPOwner struct {
@@ -114,8 +115,8 @@ func snapshotNode(node *Node) *SavedNode {
 		return nil
 	}
 	stored := &SavedNode{Source: node.Source, Destination: node.Destination, Temporary: node.Temporary,
-		StageDirectory: node.StageDirectory,
-		Entry:          node.Entry, Approved: node.Approved, Committing: node.Committing,
+		StageDirectory: node.StageDirectory, StageSetupFailed: node.StageSetupFailed,
+		Entry: node.Entry, Approved: node.Approved, Committing: node.Committing,
 		Staged: node.Staged, Partial: node.Partial, Digest: node.Digest,
 		Total: node.Total, Done: node.Done, Skipped: node.Skipped}
 	for _, pair := range []struct {
@@ -142,8 +143,8 @@ func RestoreNode(stored *SavedNode) *Node {
 		return nil
 	}
 	node := &Node{Source: stored.Source, Destination: stored.Destination, Temporary: stored.Temporary,
-		StageDirectory: stored.StageDirectory,
-		Entry:          stored.Entry, Approved: stored.Approved, Committing: stored.Committing,
+		StageDirectory: stored.StageDirectory, StageSetupFailed: stored.StageSetupFailed,
+		Entry: stored.Entry, Approved: stored.Approved, Committing: stored.Committing,
 		Staged: stored.Staged, Partial: stored.Partial, Digest: stored.Digest,
 		Total: stored.Total, Done: stored.Done, Skipped: stored.Skipped}
 	if stored.Checkpoint != nil {
@@ -366,6 +367,9 @@ func validateTransferNode(node *SavedNode, sourceRemote bool, source, destinatio
 			!validTransferDestinationName(node.Entry.Name, Base(targetRemote, node.Destination), node.Entry.Directory) {
 			return 0, 0, locales.NewError(locales.MessageTheTransferDestinationEscapesItsDirectory)
 		}
+	}
+	if node.StageSetupFailed && (node.StageDirectory == "" || node.Temporary != "" || node.Done || node.Committing || node.Skipped) {
+		return 0, 0, locales.NewError(locales.MessageInvalidTransferPartialFilePath)
 	}
 	if node.StageDirectory != "" {
 		if node.Entry.Directory || node.Destination == "" || !validTransferTemporary(targetRemote, node.StageDirectory, node.Destination) || owned[node.StageDirectory] {

@@ -134,7 +134,6 @@ const (
 	optClipboardWrite      = 26
 	optClipboardRead       = 38
 	optScrollbackMaxBytes  = 27
-	optScrollbackMaxLines  = 28
 	optDesktopNotification = 29
 	optProgressReport      = 30
 	optModeDefault         = 33
@@ -274,24 +273,9 @@ func (t *Terminal) SetColors(fg, bg RGB, cursor *RGB, palette *[256]RGB) {
 }
 
 // SetScrollback limits the scrollback to about n bytes.
-func (t *Terminal) SetScrollback(n int) error {
+func (t *Terminal) SetScrollback(n int) {
 	v := uintptr(max(n, 0))
-	return t.set(optScrollbackMaxBytes, unsafe.Pointer(&v))
-}
-
-// RemoveScrollbackByteLimit leaves the row limit, if any, in charge.
-func (t *Terminal) RemoveScrollbackByteLimit() error {
-	return t.set(optScrollbackMaxBytes, nil)
-}
-
-// SetScrollbackLines limits physical history rows at page granularity.
-// A nonpositive value removes the row limit, without erasing history.
-func (t *Terminal) SetScrollbackLines(n int) error {
-	if n <= 0 {
-		return t.set(optScrollbackMaxLines, nil)
-	}
-	v := uintptr(n)
-	return t.set(optScrollbackMaxLines, unsafe.Pointer(&v))
+	t.set(optScrollbackMaxBytes, unsafe.Pointer(&v))
 }
 
 // SetTerminfoName sets the name of the terminfo entry the terminal reports

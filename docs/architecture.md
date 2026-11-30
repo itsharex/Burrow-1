@@ -24,8 +24,6 @@
 | [internal/uikit](../internal/uikit/) | Shared presentation components and UI state |
 | [internal/theme](../internal/theme/) | App semantic/component tokens and generated output |
 | [internal/termtheme](../internal/termtheme/) | Ghostty color parsing, built-in schemes, and terminal preferences |
-| [third_party/mygo-terminal](../third_party/mygo-terminal/) | Native terminal view and minimal local extensions |
-| [third_party/pkg-sftp](../third_party/pkg-sftp/) | Private SFTP staging file creation extension |
 
 The app composes UI and business behavior. UIKit consumes themes, display data, and callbacks; the app and protocol layers own network, file, credential, and background task lifecycles.
 
@@ -79,15 +77,8 @@ The app reuses MyGo's language state and catalog generator. `mygo.json` declares
 
 ## Terminal and local dependencies
 
-Ghostty maintains terminal state; MyGo draws the grid, selection, cursor, and native scrollbar. The app owns pane layout, focus, input bindings, colors, and top/bottom bars. Actual font metrics and pixel size determine grid dimensions and remote PTY size.
+Burrow uses the Ghostty VT library shipped with the official MyGo v0.10.0 terminal plugin. Each SSH session owns one terminal grid. `internal/terminalpane` uses the same rows and coordinates for drawing, selection and mouse reporting. The pane's font metrics and device pixel scale determine the remote PTY dimensions. The fixed header and status bar blur the rows drawn beneath them. See [Terminal and color schemes](terminal-themes.md).
 
-`ViewportBackdrop` draws adjacent history lines continuously beneath the bars using the same frame's grid coordinates. It does not create another terminal or move the real viewport. Blur is an overlay. See [terminal and color schemes](terminal-themes.md).
-
-[go.mod](../go.mod) replaces two local modules while the main MyGo dependency remains pinned to v0.10.0:
-
-| Local module | Extension and maintenance basis |
-|---|---|
-| `mygo-terminal` | Live scrollback limits, history backdrop, and pinned Ghostty ABI; see [FORK.md](../third_party/mygo-terminal/FORK.md) |
-| `pkg-sftp` | `Client.OpenFileMode` sets permissions during creation; see [FORK.md](../third_party/pkg-sftp/FORK.md) |
+SFTP uses the upstream `github.com/pkg/sftp` module. Restricted overwrites use a verified private staging directory beside the target.
 
 Upstream licenses, resource manifests, and source attribution are retained. See [theme integration](theme-integration.md) and [UIKit](uikit.md) for component conventions.

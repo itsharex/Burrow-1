@@ -236,28 +236,3 @@ func (a *app) savingSession() bool {
 	}
 	return false
 }
-
-func (a *app) enforceScrollback() {
-	limit := a.prefs.ScrollbackLines
-	if limit == 0 {
-		return
-	}
-	for _, tab := range a.tabs.Items {
-		for _, session := range tab.Root.Sessions() {
-			// This pass also runs while settings/files or another tab is visible.
-			// Apply the limit in place; rendering must not own terminal lifetime.
-			if live := session.terminal; live != nil && live.scrollbackLines != limit {
-				if err := live.view.SetScrollbackLines(limit); err != nil {
-					a.terminalError = locales.Errorf(locales.MessageUpdateTerminalScrollback, err)
-					return
-				}
-				live.scrollbackLines = limit
-			}
-			if len(session.output) > limit {
-				// Copy to release strings retained by the discarded backing array.
-				session.output = append([]terminalLine(nil), session.output[len(session.output)-limit:]...)
-				session.transcript = nil
-			}
-		}
-	}
-}

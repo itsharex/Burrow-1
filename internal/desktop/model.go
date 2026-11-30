@@ -125,10 +125,6 @@ func (a *app) currentTab() *workspaceTab {
 	return a.tabs.Current()
 }
 
-func (a *app) newSession(id hostID) *remoteSession {
-	return a.newShellSession(id, a.hosts[id], false, nil)
-}
-
 func (a *app) newDisconnectedSession(id hostID, endpoint host, temporary bool, connection *sshConnectionGroup) *remoteSession {
 	endpoint = cloneHostEndpoint(endpoint)
 	endpoint.protocol = ""
@@ -149,12 +145,6 @@ func (a *app) newDisconnectedSession(id hostID, endpoint host, temporary bool, c
 		temporary: temporary, connection: connection,
 		scroll: terminalScrollState{offset: ui.ScrollState{Y: math.MaxFloat32}},
 	}
-}
-
-func (a *app) newShellSession(id hostID, endpoint host, temporary bool, connection *sshConnectionGroup) *remoteSession {
-	session := a.newDisconnectedSession(id, endpoint, temporary, connection)
-	a.startSSHSession(session, false)
-	return session
 }
 
 func disconnectSession(session *remoteSession) {
@@ -179,6 +169,12 @@ func appendSessionLines(session *remoteSession, lines ...terminalLine) {
 		session.scroll.offset.Y = math.MaxFloat32
 	}
 	session.output = append(session.output, lines...)
+	const maxSessionMessageLines = 4000
+	if excess := len(session.output) - maxSessionMessageLines; excess > 0 {
+		clear(session.output[:excess])
+		session.output = session.output[excess:]
+		session.transcript = nil
+	}
 }
 
 func (a *app) focusSession(tab *workspaceTab, session *remoteSession) {
@@ -211,9 +207,10 @@ func (a *app) selectTab(index int) {
 
 func (a *app) openHost(id hostID) {
 	a.nextTab++
-	session := a.newSession(id)
+	session := a.newDisconnectedSession(id, a.hosts[id], false, nil)
 	a.tabs.Items = append(a.tabs.Items, &workspaceTab{id: a.nextTab, paneTab: workspace.NewTab(session)})
 	a.activateTab(len(a.tabs.Items) - 1)
+	a.startSSHSession(session, false)
 }
 
 func (a *app) ungroupTab(tab *workspaceTab) {
@@ -305,7 +302,7 @@ func (a *app) splitSession(session *remoteSession, stacked bool) {
 			return
 		}
 	}
-	child := a.newShellSession(session.host, session.endpoint, session.temporary, session.connection)
+	child := a.newDisconnectedSession(session.host, session.endpoint, session.temporary, session.connection)
 	node := tab.Root.Find(session)
 	node.Insert(child, zone)
 	if tab.Focused != session {
@@ -315,6 +312,7 @@ func (a *app) splitSession(session *remoteSession, stacked bool) {
 	startPaneReveal(child)
 	a.markPaneLayout(tab, theme.Current().C.PaneReveal.Duration)
 	a.setPaneZoom(tab, false)
+	a.startSSHSession(child, false)
 }
 
 func (tab *workspaceTab) canClosePane(session *remoteSession) bool {

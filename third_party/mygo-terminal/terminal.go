@@ -73,9 +73,6 @@ const (
 
 // Options configure a terminal.
 type Options struct {
-	// Columns and Rows set the initial grid before Conn output is read. Zero
-	// uses 80 columns or 24 rows; a view can resize the same terminal later.
-	Columns, Rows int
 	// Command is the program the terminal runs and its arguments. Empty
 	// runs the user's shell as a login shell, as terminal apps do: $SHELL,
 	// else /bin/zsh on macOS and /bin/sh elsewhere; PowerShell on Windows.
@@ -129,15 +126,8 @@ type Options struct {
 	Cursor  CursorStyle
 	NoBlink bool
 	// Scrollback is about how many bytes of output the terminal keeps above
-	// the screen: 10 MB when zero and ScrollbackLines is not positive, none
-	// when negative. A positive value remains a byte cap with ScrollbackLines.
+	// the screen: 10 MB when zero, none when negative.
 	Scrollback int
-	// ScrollbackLines is about how many physical rows the history retains,
-	// counting wrapped rows separately. A positive value replaces the default
-	// byte cap when Scrollback is zero; a nonpositive value leaves Scrollback
-	// in charge. Ghostty discards whole pages, so retained rows can be slightly
-	// above or below the limit. SetScrollbackLines changes it on the same terminal.
-	ScrollbackLines int
 	// ScrollMultiplier scales how far the wheel and the touchpad scroll, as
 	// Ghostty's mouse-scroll-multiplier. SetScrollMultiplier changes it.
 	ScrollMultiplier ScrollMultiplier
@@ -591,7 +581,7 @@ type events struct {
 
 // New makes a terminal running opts.Command, or connected to opts.Conn.
 // The program starts once a view shows the terminal, at the size of the
-// view, or half a second later at its initial grid when none does.
+// view, or half a second later at 80×24 when none does.
 func New(opts Options) (*Terminal, error) {
 	if err := Load(); err != nil {
 		return nil, err
@@ -599,19 +589,9 @@ func New(opts Options) (*Terminal, error) {
 	opts.Font.Features = append([]string(nil), opts.Font.Features...)
 	t := &Terminal{opts: opts, done: make(chan struct{})}
 	t.binds = keybinds(&opts)
-	columns, rows := opts.Columns, opts.Rows
-	if columns <= 0 {
-		columns = 80
-	}
-	if rows <= 0 {
-		rows = 24
-	}
-	if columns > 65535 || rows > 65535 {
-		return nil, errors.New("terminal grid exceeds 65535 cells on an axis")
-	}
-	t.size = gridSize{columns, rows, 8, 16}
+	t.size = gridSize{80, 24, 8, 16}
 	var err error
-	t.term, err = vt.NewTerminal(columns, rows, vt.Effects{
+	t.term, err = vt.NewTerminal(80, 24, vt.Effects{
 		WritePTY: func(p []byte) {
 			if !t.replying {
 				t.in.push(append([]byte(nil), p...))
@@ -654,9 +634,13 @@ func New(opts Options) (*Terminal, error) {
 	// Grapheme clusters take the cells of their width, as in Ghostty:
 	// emoji with modifiers and joined emoji take two.
 	t.term.SetModeDefault(vt.ModeGraphemes, true)
-	if err := t.setScrollback(opts.ScrollbackLines); err != nil {
-		t.term.Free()
-		return nil, fmt.Errorf("set terminal scrollback: %w", err)
+	switch {
+	case opts.Scrollback < 0:
+		t.term.SetScrollback(0)
+	case opts.Scrollback > 0:
+		t.term.SetScrollback(opts.Scrollback)
+	default:
+		t.term.SetScrollback(10 << 20)
 	}
 	t.term.SetDefaultCursor(vtCursor(opts.Cursor), !opts.NoBlink)
 	if t.rs, err = vt.NewRenderState(); err != nil {
@@ -972,47 +956,6 @@ func (t *Terminal) SetScrollMultiplier(m ScrollMultiplier) {
 	t.mu.Lock()
 	t.opts.ScrollMultiplier = m
 	t.mu.Unlock()
-}
-
-// SetScrollbackLines changes the physical row limit without replacing the
-// terminal or its Conn. Ghostty immediately removes eligible whole history
-// pages when the limit shrinks; retained selection and viewport pins stay
-// attached to their cells. Increasing the limit cannot restore erased history.
-// A nonpositive value removes the row limit and restores Options.Scrollback's
-// byte policy, including its default 10 MB cap. Explicit byte caps are retained.
-func (t *Terminal) SetScrollbackLines(n int) error {
-	t.mu.Lock()
-	if t.closed || t.term == nil {
-		t.mu.Unlock()
-		return io.ErrClosedPipe
-	}
-	err := t.setScrollback(n)
-	if err == nil {
-		t.opts.ScrollbackLines = n
-	}
-	t.mu.Unlock()
-	if err != nil {
-		return fmt.Errorf("set terminal scrollback: %w", err)
-	}
-	t.redraw()
-	return nil
-}
-
-// setScrollback applies the byte and row policies; t.mu is held after New.
-func (t *Terminal) setScrollback(lines int) error {
-	if err := t.term.SetScrollbackLines(lines); err != nil {
-		return err
-	}
-	switch {
-	case t.opts.Scrollback < 0:
-		return t.term.SetScrollback(0)
-	case t.opts.Scrollback > 0:
-		return t.term.SetScrollback(t.opts.Scrollback)
-	case lines > 0:
-		return t.term.RemoveScrollbackByteLimit()
-	default:
-		return t.term.SetScrollback(10 << 20)
-	}
 }
 
 // SetMinimumContrast changes the least contrast of text with its

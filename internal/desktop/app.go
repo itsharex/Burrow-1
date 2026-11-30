@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	nativeterm "github.com/egoist/mygo/burrow-terminal"
+	nativeterm "github.com/egoist/mygo/plugins/terminal"
 	updatewindow "github.com/egoist/mygo/plugins/updater/native"
 	"github.com/egoist/mygo/ui"
 	"github.com/zeroy1024/Burrow/internal/locales"
@@ -120,6 +120,8 @@ type app struct {
 	windowMaterial     mygo.Vibrancy
 	minimumWindow      [2]int
 	workArea           ui.Handle
+	sshAreaSize        ui.Point
+	sshAreaScale       float32
 	pointer            ui.Point
 	cellWidth          float32
 	cellFont           ui.Font
@@ -539,7 +541,6 @@ func (a *app) view(c *ui.Context) {
 	}
 	a.enforcePaneMinimum(c)
 	a.files.dragSeen = false
-	a.enforceScrollback()
 	a.tickTransfers(c)
 	a.updateSSHLatency(c)
 	a.tickPreferences(c)

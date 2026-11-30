@@ -68,9 +68,7 @@ The real SSH grid uses its native terminal scrollbar; other app regions use UIKi
 
 `TerminalSurface` receives session colors and background source, `TerminalChrome` adapts surrounding contrast, and `Pane` presents the container/focus. The app still owns connections and terminal objects.
 
-`ScrollFade` supplies progressive bar blur/tint. Terminal `ViewportBackdrop` and file `TableBackdrop` supply actual adjacent contents. These backgrounds own no extra interaction/accessibility rows and do not enlarge the real input viewport or business grid.
-
-The pinned MyGo stationary GPU path preserves only the innermost rounded clip. Terminal backdrop first limits the grid region, then applies full card radii in the innermost clip, so a later rectangular clip does not remove rounding.
+In SSH panes, `ScrollFade` blurs the terminal rows drawn underneath the fixed header and status bar. File lists use `TableBackdrop` to draw adjacent file rows.
 
 ## Interface languages
 

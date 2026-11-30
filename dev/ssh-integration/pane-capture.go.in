@@ -1,0 +1,76 @@
+package desktop
+
+import (
+	"bytes"
+	"encoding/json"
+	"image"
+	"image/draw"
+	"image/png"
+	"math"
+	"os"
+	"path/filepath"
+)
+
+func paneProbeResult(name string, value any) {
+	data, err := json.Marshal(value)
+	if err != nil {
+		panic(err)
+	}
+	if err = os.WriteFile(filepath.Join(os.Getenv("BURROW_TEST_DIR"), name), data, 0600); err != nil {
+		panic(err)
+	}
+}
+func capturePaneInk(a *app) {
+	c := dockerIntegrationContext
+	bounds := a.currentTab().Focused.focus.Bounds(c)
+	window := a.window.ContentBounds()
+	width, height := window.Width, window.Height
+	data, err := a.window.CapturePage()
+	if err != nil {
+		panic(err)
+	}
+	im, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		panic(err)
+	}
+	sx, sy := float64(im.Bounds().Dx())/float64(width), float64(im.Bounds().Dy())/float64(height)
+	// The fixture prints its marker in the middle columns, clear of the pane controls.
+	x0, x1 := int(float64(bounds.X+.32*bounds.W)*sx), int(float64(bounds.X+.70*bounds.W)*sx)
+	y0, y1 := int(float64(bounds.Y)*sy), int(float64(bounds.Y+bounds.H)*sy)
+	rect := image.Rect(int(float64(bounds.X)*sx), y0, int(float64(bounds.X+bounds.W)*sx), y1)
+	crop := image.NewRGBA(image.Rect(0, 0, rect.Dx(), rect.Dy()))
+	draw.Draw(crop, crop.Bounds(), im, rect.Min, draw.Src)
+	file, err := os.Create(filepath.Join(os.Getenv("BURROW_TEST_DIR"), "pane-capture.png"))
+	if err != nil {
+		panic(err)
+	}
+	if err = png.Encode(file, crop); err != nil {
+		file.Close()
+		panic(err)
+	}
+	if err = file.Close(); err != nil {
+		panic(err)
+	}
+	bands := [2][2]float64{{-1, -1}, {-1, -1}}
+	for y := y0; y < y1; y++ {
+		var counts [2]int
+		for x := x0; x < x1; x++ {
+			r, g, b, _ := im.At(x, y).RGBA()
+			if int(g)-int(r) > 24*257 && int(g)-int(b) > 24*257 {
+				counts[0]++
+			}
+			if g > 210*257 && b > 210*257 && r < 50*257 {
+				counts[1]++
+			}
+		}
+		for i, count := range counts {
+			if count >= int(math.Ceil(3*sx)) {
+				if bands[i][0] < 0 {
+					bands[i][0] = float64(y-y0) / sy
+				}
+				bands[i][1] = float64(y-y0+1) / sy
+			}
+		}
+	}
+	paneProbeResult("pane-pixels.json", bands)
+}

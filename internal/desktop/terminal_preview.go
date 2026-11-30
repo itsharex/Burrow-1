@@ -14,11 +14,12 @@ import (
 	"github.com/zeroy1024/Burrow/internal/theme"
 	"github.com/zeroy1024/Burrow/internal/uikit"
 
-	nativeterm "github.com/egoist/mygo/burrow-terminal"
+	nativeterm "github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 )
 
 type terminalPreview struct {
+	top  float32
 	view *nativeterm.Terminal
 	err  error
 }
@@ -199,6 +200,27 @@ func (p *terminalPreviewConn) Close() error {
 	return nil
 }
 
+func newTerminalPreview(live *sshTerminal) *terminalPreview {
+	snapshot, err := live.view.Snapshot()
+	if err != nil {
+		return &terminalPreview{err: err}
+	}
+	colors := live.colors
+	conn := &terminalPreviewConn{done: make(chan struct{})}
+	view, err := nativeterm.New(nativeterm.Options{
+		Conn: conn, ResizeByConn: true, Font: snapshot.Font, Theme: &colors,
+		Padding: nativeterm.Padding{X: -1, Y: -1}, Transparent: true,
+		NoBlink: true, NoDefaultKeybinds: true, NoClipboardWrite: true, ClipboardRead: nativeterm.ClipboardDeny,
+	})
+	if err != nil {
+		conn.Close()
+		return &terminalPreview{top: snapshot.TopInset, err: err}
+	}
+	view.Resize(snapshot.Columns, snapshot.Rows)
+	view.Feed(snapshot.Data)
+	return &terminalPreview{view: view, top: snapshot.TopInset}
+}
+
 func (a *app) nativeTerminalDragContents(c *ui.Context, session *remoteSession, viewport terminalDragViewport, width, height float32) bool {
 	if session.terminal == nil {
 		return false
@@ -212,36 +234,18 @@ func (a *app) nativeTerminalDragContents(c *ui.Context, session *remoteSession, 
 	}
 	preview := a.terminalPreviews[session]
 	if preview == nil {
-		live := session.terminal
-		columns, rows := live.view.Size()
-		snapshot := live.view.Snapshot()
-		colors := live.colors
-		conn := &terminalPreviewConn{done: make(chan struct{})}
-		view, err := nativeterm.New(nativeterm.Options{
-			Columns: columns, Rows: rows,
-			Conn: conn, ResizeByConn: true, Font: live.font, Theme: &colors, ScrollbackLines: live.scrollbackLines,
-			Padding: nativeterm.Padding{X: -1, Y: -1}, Transparent: true,
-			NoBlink: true, NoDefaultKeybinds: true, NoClipboardWrite: true,
-			ClipboardRead: nativeterm.ClipboardDeny,
-		})
-		if err != nil {
-			conn.Close()
-		} else {
-			view.Resize(columns, rows)
-			view.Feed(snapshot)
-		}
-		preview = &terminalPreview{view: view, err: err}
+		preview = newTerminalPreview(session.terminal)
 		a.terminalPreviews[session] = preview
 	}
 	t := theme.Current()
 	sourceWidth := viewport.Width
-	sourceHeight := viewport.Height - t.C.Pane.HeaderHeight - t.C.StatusBar.HeightPane
+	sourceHeight := viewport.BodyHeight
 	scale := min(width/sourceWidth, height/sourceHeight)
 	ui.Box(c).Size(width, height).Clip().PassThrough().Children(func() {
 		ui.Box(c).Absolute().Left(0).Top(0).Size(sourceWidth, sourceHeight).
 			Scale(scale, scale).TransformOrigin(0, 0).Clip().PassThrough().Children(func() {
-			ui.Box(c).Absolute().Left(t.C.Pane.ContentSide).Top(t.C.Pane.ContentSide).
-				Width(sourceWidth - 2*t.C.Pane.ContentSide).Height(max(1, sourceHeight-2*t.C.Pane.ContentSide)).Clip().PassThrough().Children(func() {
+			ui.Box(c).Absolute().Left(t.C.Pane.ContentSide).Top(preview.top).
+				Width(sourceWidth - 2*t.C.Pane.ContentSide).Height(max(1, sourceHeight-preview.top)).Clip().PassThrough().Children(func() {
 				if preview.err != nil {
 					uikit.Text(
 						c,
@@ -250,7 +254,7 @@ func (a *app) nativeTerminalDragContents(c *ui.Context, session *remoteSession, 
 					).PassThrough()
 					return
 				}
-				nativeterm.ViewWithReducedMotion(c, preview.view, true).Fill().PassThrough().Unselectable().InputMethod(false).
+				nativeterm.View(c, preview.view).Fill().PassThrough().Unselectable().InputMethod(false).
 					HandleInput(nil).ContextMenu(func(*ui.Menu) {})
 			})
 		})
@@ -259,20 +263,15 @@ func (a *app) nativeTerminalDragContents(c *ui.Context, session *remoteSession, 
 }
 
 func (a *app) capturedTerminalDragContents(c *ui.Context, bitmap *ui.Bitmap, viewport terminalDragViewport, width, height float32) {
-	t := theme.Current()
-	sourceWidth := viewport.Width
-	sourceHeight := viewport.Height - t.C.Pane.HeaderHeight - t.C.StatusBar.HeightPane
-	scale := min(width/sourceWidth, height/sourceHeight)
+	side := theme.Current().C.Pane.ContentSide
+	contentWidth := viewport.Width - 2*side
+	pixelWidth, pixelHeight := bitmap.Size()
+	// The capture already spans the body between the bars, including any
+	// visible partial rows. Fit that image without cropping it a second time.
+	contentHeight := contentWidth * float32(pixelHeight) / float32(pixelWidth)
+	scale := min(width/viewport.Width, height/contentHeight)
 	ui.Box(c).Size(width, height).Clip().PassThrough().Children(func() {
-		ui.Box(c).Absolute().Left(0).Top(0).Size(sourceWidth, sourceHeight).
-			Scale(scale, scale).TransformOrigin(0, 0).Clip().PassThrough().Children(func() {
-			contentWidth := sourceWidth - 2*t.C.Pane.ContentSide
-			ui.Box(c).Absolute().Left(t.C.Pane.ContentSide).Top(t.C.Pane.ContentSide).
-				Size(contentWidth, max(1, sourceHeight-2*t.C.Pane.ContentSide)).Clip().PassThrough().Children(func() {
-				pixelsWide, pixelsHigh := bitmap.Size()
-				ui.Image(c, bitmap).Size(contentWidth, contentWidth*float32(pixelsHigh)/float32(pixelsWide)).PassThrough()
-			})
-		})
+		ui.Image(c, bitmap).Absolute().Left(side*scale).Top(0).Size(contentWidth*scale, contentHeight*scale).PassThrough()
 	})
 }
 

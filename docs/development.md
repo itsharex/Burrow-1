@@ -15,7 +15,7 @@ mise exec -- go run .
 
 Ordinary `go run` uses Burrow Dev data and a separate credential namespace; release packages use Burrow. See [data and credentials](storage.md) for data models, backups, and legacy-format boundaries. SQLite uses pinned `modernc.org/sqlite v1.61.1`, without system SQLite or CGo.
 
-The first run/build downloads the pinned terminal plugin's native Ghostty VT libraries; later runs use caches. The main module is `github.com/zeroy1024/Burrow`, so plain `go run .` generates an executable named `Burrow`. The app still uses the separate Burrow Dev data namespace. The local terminal fork is `github.com/egoist/mygo/burrow-terminal`; its MyGo prefix permits the existing internal SDK imports.
+The first run/build downloads the pinned terminal plugin's native Ghostty VT libraries; later runs use caches. The main module is `github.com/zeroy1024/Burrow`, so plain `go run .` generates an executable named `Burrow`. The app still uses the separate Burrow Dev data namespace.
 
 ## UI icons
 
@@ -86,15 +86,6 @@ mise exec -- go build ./...
 git diff --check
 ```
 
-The terminal extension is a nested module, so root `./...` does not run its tests. When modifying it, also run:
-
-```sh
-mise exec -- go -C third_party/mygo-terminal test ./...
-mise exec -- go -C third_party/mygo-terminal test -race ./...
-mise exec -- go -C third_party/mygo-terminal vet ./...
-mise exec -- go -C third_party/mygo-terminal build ./...
-```
-
 Use `gofmt -l` for a read-only check of changed Go files. Do not format unrelated work across the repository. After staging, run `git diff --cached --check` to include added files.
 
 If a restricted environment cannot write the default Go build cache, use a task-specific directory, for example:
@@ -107,7 +98,7 @@ Passing checks establish only the scope actually run. See [interpreting validati
 
 ## GitHub CI
 
-[Commit checks](../.github/workflows/check.yml) run on branch pushes, PRs, and manual dispatch using hosted `ubuntu-24.04`. They cover Go formatting, Python syntax, existing root/terminal race tests and vet, Linux build, and Windows cross-builds for both architectures. They also check third-party notices, English/Chinese catalogs, and generated-file consistency. Pinned Gitleaks, verified by SHA-256, scans working files and all checked-out history references. Checkout retains full history without persisted credentials. The workflow grants only `contents: read`, uses ordinary `pull_request`, and needs no custom repository Secrets.
+[Commit checks](../.github/workflows/check.yml) run on branch pushes, PRs, and manual dispatch using hosted `ubuntu-24.04`. They cover Go formatting, Python syntax, root module race tests and vet, Linux build, and Windows cross-builds for both architectures. They also check third-party notices, English/Chinese catalogs, and generated-file consistency. Pinned Gitleaks, verified by SHA-256, scans working files and all checked-out history references. Checkout retains full history without persisted credentials. The workflow grants only `contents: read`, uses ordinary `pull_request`, and needs no custom repository Secrets.
 
 [Packaging](../.github/workflows/package.yml) runs on `v*` tag pushes or manual dispatch naming an existing version tag. Both check out that tag and require it to match `mygo.json`, such as `0.1.9` / `v0.1.9`. Manual dispatch can rebuild an existing version after workflow fixes without moving its tag. Hosted `ubuntu-24.04` cross-builds NSIS installers for Windows amd64/arm64 and extracts them with the `7zip` package's `7z` for verification. Apple Silicon `macos-15` builds the ARM64 DMG. Installer checks include EXE, DLL, and both license files; macOS checks bundle license resources and DMG. Both build jobs have only `contents: read` and keep their output as Actions artifacts for 14 days. A separate release job then checks the manifests against the files, writes `SHA256SUMS`, and uploads to the tag's draft Release. Only that job holds `contents: write`.
 
@@ -161,7 +152,7 @@ A successful workflow is not acceptance of a cross-version upgrade. Replacement,
 
 ## CI job details
 
-`pkg-sftp` retains upstream formatting and is excluded from formatting gates. Its nested module disables only vet's `stdmethods`: upstream `RawPacket.ReadFrom` and `RequestPacket.ReadFrom` take buffers/length limits and are not `io.ReaderFrom`, producing false positives. Other analyzers remain enabled; app/terminal vet stays complete. Native UI, visual acceptance, and Docker-dependent SSH/FTP integration are outside basic commit checks.
+Native UI, visual acceptance, and Docker-dependent SSH/FTP integration are outside basic commit checks.
 
 Windows jobs install NSIS and 7-Zip and call the same `mise run build`. They extract installers for both architectures, verify EXE/DLL bytes against the current build, and check the update manifests' version and archive size. A missing installer fails the job; a portable package alone is not a completed installer build.
 

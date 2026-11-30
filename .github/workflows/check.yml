@@ -49,8 +49,7 @@ jobs:
 
       - name: 检查 Go 格式
         run: |
-          # pkg-sftp retains upstream formatting; check app code and the terminal fork.
-          unformatted="$(git ls-files -z -- '*.go' ':!:third_party/pkg-sftp/**' | xargs -0 gofmt -l)"
+          unformatted="$(git ls-files -z -- '*.go' | xargs -0 gofmt -l)"
           if [ -n "$unformatted" ]; then
             printf '%s\n' "$unformatted"
             exit 1
@@ -83,13 +82,6 @@ jobs:
           go test -race -timeout=10m ./...
           go build ./...
 
-      - name: 检查本地扩展模块
-        run: |
-          go -C third_party/mygo-terminal vet ./...
-          go -C third_party/mygo-terminal test -race -timeout=10m ./...
-          # Upstream packet ReadFrom methods intentionally differ from io.ReaderFrom.
-          go -C third_party/pkg-sftp vet -stdmethods=false ./...
-
       - name: 检查 Windows 双架构编译
         run: |
           for arch in amd64 arm64; do
@@ -99,4 +91,4 @@ jobs:
 
       - name: 确认依赖文件未被改写
         run: |
-          git diff --exit-code -- go.mod go.sum third_party/mygo-terminal/go.mod third_party/mygo-terminal/go.sum third_party/pkg-sftp/go.mod third_party/pkg-sftp/go.sum
+          git diff --exit-code -- go.mod go.sum

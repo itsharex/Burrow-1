@@ -2,7 +2,6 @@ package transfer
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"hash"
@@ -197,113 +196,9 @@ func (job *Job) copyNode(ctx context.Context, run *Run,
 		node.Done = true
 		return nil
 	}
-	var privateWriter fileclient.PrivateStageWriter
-	privateDirectory := false
-	if !job.SourceRemote && node.Approved != nil {
-		if !node.Approved.ModeKnown {
-			return locales.Errorf(
-				locales.MessageUnableToVerifyTheExistingDestinationSPermissionsOverwritingBlocked,
-				node.Destination,
-			)
-		}
-		if node.Approved.Mode.Perm()&0044 != 0044 {
-			var supported bool
-			privateWriter, supported = target.(fileclient.PrivateStageWriter)
-			if !supported {
-				_, privateDirectory = target.(fileclient.PrivateDirectoryMaker)
-				if !privateDirectory {
-					return locales.Errorf(
-						locales.MessageThisConnectionCannotSafelyCreateAPrivateTemporaryFileBeforeUploadingOverwritingThe,
-						node.Destination,
-					)
-				}
-			}
-		}
-	}
-	if node.StageDirectory != "" {
-		entry, err := target.Stat(ctx, node.StageDirectory)
-		if err != nil {
-			return err
-		}
-		if !entry.Directory || entry.Symlink || !entry.ModeKnown || entry.Mode.Perm() != 0700 {
-			return locales.NewError(locales.MessagePrivateStagingDirectoryPermissionsChangedUploadWillNotContinue)
-		}
-		if node.Temporary == "" {
-			node.Temporary = Join(!job.SourceRemote, node.StageDirectory, "content")
-			job.Temporary[node.Temporary] = struct{}{}
-		}
-	}
-	if privateDirectory && node.Temporary != "" && node.StageDirectory == "" {
-		return locales.NewError(
-			locales.MessageThePreviousTemporaryFileIsOutsideThePrivateDirectoryTheRestrictedDestinationCannot,
-		)
-	}
-	if privateWriter != nil && node.Temporary != "" {
-		// Old parts may still have the server's public creation permissions.
-		// Restrict them before prefix verification or another source read.
-		output, _, err := privateWriter.OpenPrivateWrite(ctx, node.Temporary, 0, false, false)
-		if errors.Is(err, fs.ErrNotExist) {
-			delete(job.Temporary, node.Temporary)
-			clearTransferTemporary(node, node.Temporary)
-		} else {
-			if err != nil {
-				return err
-			}
-			mask := fs.ModePerm | fs.ModeSetuid | fs.ModeSetgid | fs.ModeSticky
-			for _, baseline := range []*fileclient.Entry{node.Staged, node.Partial} {
-				if baseline != nil {
-					baseline.Mode = baseline.Mode&^mask | 0600
-					baseline.ModeKnown = true
-				}
-			}
-			if err := output.Close(); err != nil {
-				return err
-			}
-		}
-	}
-	if node.Temporary == "" {
-		var suffix [16]byte
-		if _, err := rand.Read(suffix[:]); err != nil {
-			return err
-		}
-		name := ".burrow-" + hex.EncodeToString(suffix[:]) + ".part"
-		temporary := Join(!job.SourceRemote, Dir(!job.SourceRemote, node.Destination), name)
-		if temporary == node.Destination {
-			return locales.NewError(locales.MessageTheTemporaryFilenameIsTheSameAsTheDestination)
-		}
-		if _, err := target.Stat(ctx, temporary); !errors.Is(err, fs.ErrNotExist) {
-			if err == nil {
-				return locales.NewError(locales.MessageTheTemporaryFilenameIsAlreadyInUse)
-			}
-			return err
-		}
-		if privateWriter != nil {
-			output, created, err := privateWriter.OpenPrivateWrite(ctx, temporary, 0, false, true)
-			if created {
-				node.Temporary = temporary
-				job.Temporary[temporary] = struct{}{}
-			}
-			if err != nil {
-				return err
-			}
-			if err := output.Close(); err != nil {
-				return err
-			}
-		} else if privateDirectory {
-			created, err := target.(fileclient.PrivateDirectoryMaker).MkdirPrivate(ctx, temporary)
-			if created {
-				node.StageDirectory = temporary
-				job.Temporary[temporary] = struct{}{}
-			}
-			if err != nil {
-				return err
-			}
-			node.Temporary = Join(!job.SourceRemote, temporary, "content")
-			job.Temporary[node.Temporary] = struct{}{}
-		} else {
-			node.Temporary = temporary
-			job.Temporary[temporary] = struct{}{}
-		}
+	privateWriter, err := prepareStaging(ctx, target, job, node, run)
+	if err != nil {
+		return err
 	}
 	if run.Journal != nil {
 		if err := run.Journal(); err != nil {
@@ -388,6 +283,9 @@ func (job *Job) copyNode(ctx context.Context, run *Run,
 				run.Total.Store(job.Total)
 				run.Bytes.Store(job.DoneBytes)
 				return nil
+			}
+			if !job.SourceRemote && node.StageDirectory == "" && privateWriter == nil && approved != nil && approved.Mode.Perm()&0044 != 0044 {
+				return locales.NewError(locales.MessageThePreviousTemporaryFileIsOutsideThePrivateDirectoryTheRestrictedDestinationCannot)
 			}
 			node.Destination, node.Approved = destination, approved
 			if node == job.Root && run.DestinationChanged != nil {

@@ -70,6 +70,9 @@ type Connection struct {
 	activity    *activityConn
 }
 
+// User returns the username authenticated on this SSH transport.
+func (c *Connection) User() string { return c.client.User() }
+
 type lease struct {
 	owner *Connection
 	done  chan struct{}

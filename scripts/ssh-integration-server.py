@@ -15,7 +15,8 @@ import time
 
 def fixture_files(container):
     subprocess.run(["docker", "exec", "-i", container, "sh"], input=b"""set -eu
-install -d -o burrow -g burrow -m 0755 /home/burrow/nested
+install -d -o burrow -g burrow -m 0755 /home/burrow/nested /srv/burrow-staging
+install -d -o burrow -g nogroup -m 2755 /srv/burrow-inherited
 printf 'integration hello\\n' > /home/burrow/hello.txt
 chmod 0644 /home/burrow/hello.txt
 printf 'nested entry\\n' > /home/burrow/nested/inside.txt
@@ -264,6 +265,9 @@ def main():
         ["docker", "exec", "-i", name, "chpasswd"],
         input=("burrow:" + (runtime / "password").read_text() + "\n").encode(), check=True,
     )
+    subprocess.run(["docker", "cp", name + ":/etc/ssh/ssh_host_ed25519_key.pub", str(runtime / "host.pub")], check=True)
+    subprocess.run(["docker", "exec", "-i", name, "tee", "-a", "/home/burrow/.bashrc"],
+                   input=b'\nBURROW_INITIAL_GRID="$(stty size)"\n', stdout=subprocess.DEVNULL, check=True)
     fixture_files(name)
     address = subprocess.check_output(["docker", "port", name, "22/tcp"], text=True).strip()
     state = {"container": name, "address": address, "directory": str(runtime), "user": "burrow"}

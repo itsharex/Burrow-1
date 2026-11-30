@@ -11,4 +11,7 @@ AuthorizedKeysFile .ssh/authorized_keys
 PrintMotd no
 SetEnv LANG=C.UTF-8 LC_ALL=C.UTF-8
 Subsystem sftp internal-sftp
+Subsystem sftp-files-only internal-sftp -P mkdir
+Subsystem sftp-root-cwd internal-sftp -d /
+Subsystem sftp-no-setstat internal-sftp -P setstat
 LogLevel VERBOSE

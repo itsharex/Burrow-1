@@ -946,7 +946,6 @@ type Sizes struct {
 	CredentialModal          float32
 	SettingsSelect           float32
 	SettingsNumber           float32
-	SettingsScrollback       float32
 	SettingsShortcut         float32
 	Keycap                   float32
 	ButtonLarge              float32
@@ -2352,7 +2351,6 @@ type SettingsTokens struct {
 	SwitchFadeIn        time.Duration // ← motion.duration.exit
 	SelectWidth         float32       // ← size.settingsSelect
 	NumberWidth         float32       // ← size.settingsNumber
-	ScrollbackWidth     float32       // ← size.settingsScrollback
 	RowGap              float32       // ← space.16
 }
 
@@ -3494,7 +3492,6 @@ func lightSemantic() Semantic {
 			CredentialModal:          Palette.Size.N420,
 			SettingsSelect:           220,
 			SettingsNumber:           64,
-			SettingsScrollback:       96,
 			SettingsShortcut:         176,
 			Keycap:                   Palette.Size.N18,
 			ButtonLarge:              Palette.Size.N32,
@@ -4862,7 +4859,6 @@ func buildComponents(s *Semantic) Components {
 			SwitchFadeIn:        s.Motion.Duration.Exit,
 			SelectWidth:         s.Size.SettingsSelect,
 			NumberWidth:         s.Size.SettingsNumber,
-			ScrollbackWidth:     s.Size.SettingsScrollback,
 			RowGap:              s.Space.N16,
 		},
 		SchemeCard: SchemeCardTokens{

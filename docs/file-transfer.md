@@ -24,6 +24,12 @@ Choose Ask, Overwrite, Skip, or Keep both. Directory overwrite merges entries in
 
 Writes use a task-owned `.part` staging file and are marked complete only after closing the contents and committing the destination successfully. Missing resume, permission, or replacement capabilities produce an error; the original destination is not deleted in advance. FTP cannot provide an atomic conditional rename against other clients; see [known limitations](limitations.md).
 
+SFTP stages restricted overwrites in `.burrow-<random>.part/content` beside the target. The client verifies the 0700 directory before writing.
+
+Private staging uses an additional read-only SFTP subsystem on the same SSH transport. The server must report UID/GID and mode, and support the OpenSSH `users-groups-by-id@openssh.com` mapping. The destination parent must belong to the authenticated account. Ancestors may belong to that account or root and must not be group- or world-writable. The starting directory may be a root-owned jail. The staged file must retain the existing owner and group. A group adjustment, if needed, applies only to the stage. An unverifiable parent, a group that cannot be preserved, or a server that denies directory creation stops the overwrite. New files and ordinary overwrites retain the server creation policy.
+
+Cleanup skips an object only after confirming its absence. An interrupted exclusive create can reclaim the empty reserved name inside its verified private directory. Unexpected entries block cleanup. Legacy write-only stages regain owner read access for digest verification and receive the approved mode before commit.
+
 Windows local permissions are shown as ACLs rather than Unix mode bits. New staging files receive private ACLs at creation. Before overwriting a local file, its DACL is copied and verified. No-overwrite commits use native rename associated with an open handle. File sharing, cross-volume, or permission failures remain explicit. Unsupported Windows filenames, including reserved names and trailing dots/spaces, are rejected in the manifest rather than silently renamed or rewritten.
 
 ## Pause, resume, and cancel

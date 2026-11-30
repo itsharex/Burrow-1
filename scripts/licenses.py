@@ -10,7 +10,6 @@ sources = [
     *sorted((project_root / "internal/desktop/licenses").glob("*.txt")),
     project_root / "internal/termtheme/LICENSES.md",
     project_root / "internal/uikit/icons/lucide/LICENSE",
-    project_root / "third_party/mygo-terminal/LICENSE",
 ]
 
 

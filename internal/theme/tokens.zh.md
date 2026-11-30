@@ -9,8 +9,8 @@
 | 层 | 数量 | 说明 |
 |---|---|---|
 | palette（primitives） | 298 | 原始色值与刻度，其中 58 个为推导值（derived） |
-| semantic（每个主题一份） | 515 | Light = 当前设计；Dark 覆盖其中 120 个（全部 derived） |
-| component | 1127 | 只引用 semantic；换主题时自动跟随 |
+| semantic（每个主题一份） | 514 | Light = 当前设计；Dark 覆盖其中 120 个（全部 derived） |
+| component | 1126 | 只引用 semantic；换主题时自动跟随 |
 
 ## 1. 三层结构与引用规则
 
@@ -843,7 +843,6 @@ siderItem.nameColor             ← component，只能引用 semantic
 | `size.credentialModal` | 420px | ＝ |  |
 | `size.settingsSelect` | 220px | ＝ |  |
 | `size.settingsNumber` | 64px | ＝ |  |
-| `size.settingsScrollback` | 96px | ＝ |  |
 | `size.settingsShortcut` | 176px | ＝ |  |
 | `size.keycap` | 18px | ＝ |  |
 | `size.buttonLarge` | 32px | ＝ |  |
@@ -2185,7 +2184,6 @@ siderItem.nameColor             ← component，只能引用 semantic
 | `settings.switchFadeIn` | `{motion.duration.exit}` | 120ms | 浮层退出、胶囊淡出 |
 | `settings.selectWidth` | `{size.settingsSelect}` | 220px |  |
 | `settings.numberWidth` | `{size.settingsNumber}` | 64px |  |
-| `settings.scrollbackWidth` | `{size.settingsScrollback}` | 96px |  |
 | `settings.rowGap` | `{space.16}` | 16px |  |
 
 ### schemeCard

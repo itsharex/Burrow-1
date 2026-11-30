@@ -836,8 +836,8 @@ PALETTE['lineHeight']['18']=D(18)
 SEM['font']['lineHeight']['input']=D(P('lineHeight.18'),'统一空输入与中文占位文字行高，避免字体回退造成基线偏移')
 COMP['input']['lineHeight']='font.lineHeight.input'
 COMP['search']['lineHeight']='font.lineHeight.input'
-SEM['size'].update({'settingsSelect':D(220),'settingsNumber':D(64),'settingsScrollback':D(96),'settingsShortcut':D(176)})
-COMP['settings'].update({'selectWidth':'size.settingsSelect','numberWidth':'size.settingsNumber','scrollbackWidth':'size.settingsScrollback','rowGap':'space.16'})
+SEM['size'].update({'settingsSelect':D(220),'settingsNumber':D(64),'settingsShortcut':D(176)})
+COMP['settings'].update({'selectWidth':'size.settingsSelect','numberWidth':'size.settingsNumber','rowGap':'space.16'})
 # Shortcut recorder: a fixed width lines the rows up; controlGap spaces the
 # controls beside it (reset, conflict Replace).
 COMP['shortcutField']={'width':'size.settingsShortcut','keyGap':'space.4','keyText':'color.text.secondary','prompt':'color.text.accent','controlGap':'space.8'}

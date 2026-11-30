@@ -1,0 +1,195 @@
+package terminalpane
+
+import (
+	"math"
+	"unsafe"
+
+	"github.com/egoist/mygo/ui"
+)
+
+type glyphCell struct {
+	column int
+	text   string
+	style  cellStyle
+	fg, bg ui.Color
+}
+type screenRow struct {
+	wrapped   bool
+	selection selectionRange
+	selected  bool
+	id        rowID
+	y         int
+	cells     []glyphCell
+}
+type frame struct {
+	pageStart    pagePoint
+	hasPageStart bool
+	pictures     []placement
+	bitmaps      map[uint32]*picture
+	rows         []screenRow
+	cursor       frameCursor
+	colors       frameColors
+	scroll       scrollRange
+}
+
+func colorOf(c rgb) ui.Color { return ui.RGB(c.R, c.G, c.B) }
+
+func (g *grid) frame(l Layout, scale float32, previous frame) (frame, error) {
+	above, below := l.overscan()
+	if err := g.setOverscan(above, below); err != nil {
+		return frame{}, err
+	}
+	if err := nativeError(g.begin(g.state, g.term)); err != nil {
+		return frame{}, err
+	}
+	if err := nativeError(g.end(g.state)); err != nil {
+		return frame{}, err
+	}
+	var f frame
+	var err error
+	if f.pageStart, f.hasPageStart, err = g.locate(&g.pageStart); err != nil {
+		return f, err
+	}
+	if f.scroll, err = g.scrollbar(); err != nil {
+		return f, err
+	}
+	f.colors.Size = unsafe.Sizeof(f.colors)
+	f.cursor.Size = unsafe.Sizeof(f.cursor)
+	for _, field := range []struct {
+		key int32
+		ptr unsafe.Pointer
+	}{{19, unsafe.Pointer(&f.colors)}, {18, unsafe.Pointer(&f.cursor)}, {4, unsafe.Pointer(&g.iterator)}} {
+		if err := nativeError(g.getState(g.state, field.key, field.ptr)); err != nil {
+			return f, err
+		}
+	}
+	var dirty int32
+	if err := nativeError(g.getState(g.state, 3, unsafe.Pointer(&dirty))); err != nil {
+		return f, err
+	}
+	cache := make(map[rowID][]glyphCell, len(previous.rows))
+	if dirty != 2 && f.colors == previous.colors {
+		for _, r := range previous.rows {
+			cache[r.id] = r.cells
+		}
+	}
+	for g.nextRow(g.iterator) {
+		var y int32
+		var r screenRow
+		var changed bool
+		for _, field := range []struct {
+			key int32
+			ptr unsafe.Pointer
+		}{{6, unsafe.Pointer(&y)}, {7, unsafe.Pointer(&r.id)}, {1, unsafe.Pointer(&changed)}} {
+			if err := nativeError(g.getRow(g.iterator, field.key, field.ptr)); err != nil {
+				return f, err
+			}
+		}
+		r.y = int(y)
+		var raw uint64
+		if g.getRow(g.iterator, 2, unsafe.Pointer(&raw)) == 0 {
+			g.rowData(raw, 1, unsafe.Pointer(&r.wrapped))
+		}
+		r.selection.Size = unsafe.Sizeof(r.selection)
+		r.selected = g.getRow(g.iterator, 4, unsafe.Pointer(&r.selection)) == 0
+		if cells, ok := cache[r.id]; ok && !changed {
+			r.cells = cells
+		} else {
+			if r.cells, err = g.rowCells(f.colors); err != nil {
+				return f, err
+			}
+		}
+		f.rows = append(f.rows, r)
+	}
+	f.pictures, f.bitmaps = g.placements(previous.bitmaps, f.rows, l, scale)
+	return f, nativeError(g.clean(g.state))
+}
+
+func (g *grid) rowCells(colors frameColors) ([]glyphCell, error) {
+	if err := nativeError(g.getRow(g.iterator, 3, unsafe.Pointer(&g.cells))); err != nil {
+		return nil, err
+	}
+	var cells []glyphCell
+	var scratch [8]rune
+	for x := 0; x < g.cols; x++ {
+		if err := nativeError(g.selectCell(g.cells, uint16(x))); err != nil {
+			return nil, err
+		}
+		var count uint32
+		if err := nativeError(g.getCell(g.cells, 3, unsafe.Pointer(&count))); err != nil {
+			return nil, err
+		}
+		var bg rgb
+		hasBG := g.getCell(g.cells, 5, unsafe.Pointer(&bg)) == 0
+		if count == 0 && !hasBG {
+			continue
+		}
+		cell := glyphCell{column: x, fg: colorOf(colors.Foreground)}
+		if hasBG {
+			cell.bg = colorOf(bg)
+		}
+		cell.style.Size = unsafe.Sizeof(cell.style)
+		if err := nativeError(g.getCell(g.cells, 2, unsafe.Pointer(&cell.style))); err != nil {
+			return nil, err
+		}
+		var fg rgb
+		if g.getCell(g.cells, 6, unsafe.Pointer(&fg)) == 0 {
+			cell.fg = colorOf(fg)
+		}
+		if count > 0 {
+			cp := scratch[:]
+			if int(count) > len(cp) {
+				cp = make([]rune, count)
+			} else {
+				cp = cp[:count]
+			}
+			if err := nativeError(g.getCell(g.cells, 4, unsafe.Pointer(&cp[0]))); err != nil {
+				return nil, err
+			}
+			cell.text = string(cp)
+		}
+		cells = append(cells, cell)
+	}
+	return cells, nil
+}
+
+type paintFont struct{ bold, italic bool }
+type glyphKey struct {
+	font paintFont
+	text string
+}
+type rowPainter struct {
+	font   ui.Font
+	shapes map[glyphKey][]ui.Glyph
+}
+
+func (p *rowPainter) shape(text string, base ui.Font, style paintFont) []ui.Glyph {
+	if base != p.font || p.shapes == nil || len(p.shapes) > 4096 {
+		p.shapes = make(map[glyphKey][]ui.Glyph)
+		p.font = base
+	}
+	key := glyphKey{style, text}
+	if glyphs, ok := p.shapes[key]; ok {
+		return glyphs
+	}
+	if style.bold {
+		base.Weight = 700
+	}
+	base.Italic = style.italic
+	glyphs := ui.Shape(text, base)
+	p.shapes[key] = glyphs
+	return glyphs
+}
+
+func fontGrid(font ui.Font, height, scale float32) (float32, float32, float32) {
+	const ascii = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+	advance := float32(0)
+	for _, g := range ui.Shape(ascii, font) {
+		advance = max(advance, g.Advance)
+	}
+	metrics := font.Metrics()
+	cw := max(float32(1), float32(math.Ceil(float64(advance*scale-.05)))) / scale
+	ch := max(float32(1), float32(math.Ceil(float64(height*scale-.05)))) / scale
+	baseline := float32(math.Round(float64(((ch-metrics.Ascent-metrics.Descent)/2+metrics.Ascent)*scale))) / scale
+	return cw, ch, baseline
+}

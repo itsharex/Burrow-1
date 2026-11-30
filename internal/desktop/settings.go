@@ -223,13 +223,13 @@ func (a *app) settingsCategoryHasMatch(index int) bool {
 	texts := []string{
 		"语言 跟随系统 简体中文 English 启动时恢复会话 关闭最后一个选项卡时 关闭活动连接前确认 自动显示 AI 会话 agent MCP 后台运行 关闭主窗口 菜单栏 托盘 程序坞 隐藏 Dock Command Q ⌘Q",
 		"应用主题 浅色 深色 跟随系统 强调色 预览 减少动态效果 窗口半透明 全局背景 毛玻璃 标题栏 玻璃栏 macOS",
-		"配色方案 跟随应用明暗 固定一种 浅色外观时 深色外观时 配色 终端背景 字体 字号 行高 光标 样式 闪烁 回滚行数",
+		"配色方案 跟随应用明暗 固定一种 浅色外观时 深色外观时 配色 终端背景 字体 字号 行高 光标 样式 闪烁",
 		"默认本地目录 同时传输数 同名冲突",
 		"快捷键 操作 新建会话 关闭选项卡 重新打开关闭的选项卡 切换到 上一个 下一个 显示 隐藏侧栏 终端模式 文件传输模式 拆分窗格 搜索当前页面 设置",
 		"私钥 导入 生成 ssh-agent 已保存的密码 添加到 agent 密钥与凭据",
 		"关于 版本 GitHub 项目 地址 仓库 zeroy1024 Burrow 软件更新 检查更新 自动检查 更新渠道 正式版 预览版 系统代理 GitHub 镜像 开源许可 MyGo Catppuccin JetBrains Mono",
 	}
-	english := []string{"language system startup restore sessions close last tab active connection confirmation background main window menu bar tray hide dock icon command q cmd q", "app theme light dark system accent preview reduce motion window translucency global background blur macOS", "color scheme follow app fixed light dark terminal background font size line height cursor style blink scrollback", "default local directory concurrent transfers name conflict", "keyboard shortcuts new close reopen select tabs previous next sidebar terminal file mode split search current page settings", "private key import generate ssh-agent saved passwords add to agent credentials", "about version GitHub project repository URL zeroy1024 Burrow software update check for updates automatic channel stable preview system proxy GitHub mirror open source license MyGo Catppuccin JetBrains Mono"}
+	english := []string{"language system startup restore sessions close last tab active connection confirmation background main window menu bar tray hide dock icon command q cmd q", "app theme light dark system accent preview reduce motion window translucency global background blur macOS", "color scheme follow app fixed light dark terminal background font size line height cursor style blink", "default local directory concurrent transfers name conflict", "keyboard shortcuts new close reopen select tabs previous next sidebar terminal file mode split search current page settings", "private key import generate ssh-agent saved passwords add to agent credentials", "about version GitHub project repository URL zeroy1024 Burrow software update check for updates automatic channel stable preview system proxy GitHub mirror open source license MyGo Catppuccin JetBrains Mono"}
 	if index == 0 && (a.settingMatches(locales.MigrationExport(), locales.MigrationExportDescription()) ||
 		a.settingMatches(locales.MigrationImport(), locales.MigrationImportDescription())) {
 		return true
@@ -517,7 +517,7 @@ func (a *app) terminalPreview(c *ui.Context) {
 					height = t.Size.Divider
 				}
 				shown := float32(1)
-				blink := prefs.CursorBlink && !a.reduceMotion(c)
+				blink := prefs.CursorBlink
 				if blink && c.Now().UnixNano()/int64(termtheme.CursorBlinkInterval)%2 != 0 {
 					shown = 0
 				}
@@ -708,7 +708,7 @@ func (a *app) terminalTextSettings(c *ui.Context) {
 		}},
 		{"MessageFontSize", locales.MessageFontSize(), "", "", func() {
 			value := float64(a.terminal.prefs.FontSize)
-			if settingsNumberInput(c, locales.MessageFontSize(), &value, 9, 24, 0.5, t.C.Settings.NumberWidth, false) {
+			if settingsNumberInput(c, locales.MessageFontSize(), &value, 9, 24, 0.5, t.C.Settings.NumberWidth) {
 				a.changeTerminalSettings(func() {
 					a.terminal.prefs.FontSize = float32(value)
 					if !a.prefs.LineHeightEdited {
@@ -724,7 +724,7 @@ func (a *app) terminalTextSettings(c *ui.Context) {
 		}},
 		{"MessageLineHeight", locales.MessageLineHeight(), "", "", func() {
 			value := float64(a.terminal.prefs.LineHeight)
-			if settingsNumberInput(c, locales.MessageLineHeight(), &value, math.Ceil(float64(a.terminal.prefs.FontSize)*1.2), 40, 1, t.C.Settings.NumberWidth, false) {
+			if settingsNumberInput(c, locales.MessageLineHeight(), &value, math.Ceil(float64(a.terminal.prefs.FontSize)*1.2), 40, 1, t.C.Settings.NumberWidth) {
 				a.changeTerminalSettings(func() { a.terminal.prefs.LineHeight = float32(value); a.prefs.LineHeightEdited = true })
 			}
 			uikit.Text(c, "px", uikit.TextProps{Style: uikit.TextSmall, Tone: uikit.ToneTertiary})
@@ -747,13 +747,6 @@ func (a *app) terminalTextSettings(c *ui.Context) {
 			}
 		}},
 	})
-	a.settingsGroup(c, "MessageScrollback", locales.MessageScrollback(), "", []settingField{{"MessageScrollbackLines", locales.MessageScrollbackLines(), "", locales.MessageLinesOfOutputKeptPerSessionTheOldestAreDiscardedBeyondThis(), func() {
-		value := float64(a.prefs.ScrollbackLines)
-		if settingsNumberInput(c, locales.MessageScrollbackLines(), &value, 1000, 200000, 1000, t.C.Settings.ScrollbackWidth, true) {
-			a.prefs.ScrollbackLines = int(value)
-			a.preferencesChanged()
-		}
-	}}})
 }
 
 func (a *app) fileSettings(c *ui.Context) {
@@ -775,7 +768,7 @@ func (a *app) fileSettings(c *ui.Context) {
 	a.settingsGroup(c, "MessageTransfers", locales.MessageTransfers(), "", []settingField{
 		{"MessageConcurrentTransfers", locales.MessageConcurrentTransfers(), "", "", func() {
 			value := float64(a.prefs.TransferParallel)
-			if settingsNumberInput(c, locales.MessageConcurrentTransfers(), &value, 1, 8, 1, t.C.Settings.NumberWidth, false) {
+			if settingsNumberInput(c, locales.MessageConcurrentTransfers(), &value, 1, 8, 1, t.C.Settings.NumberWidth) {
 				a.prefs.TransferParallel = int(value)
 				a.preferencesChanged()
 			}

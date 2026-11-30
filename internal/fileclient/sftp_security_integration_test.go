@@ -3,69 +3,202 @@
 package fileclient
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
+	"os"
+	"os/exec"
 	"path"
-	"sync"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
 
-func TestSFTPPrivateStageAtomicCreation(t *testing.T) {
+func TestSFTPPrivateStageDirectory(t *testing.T) {
 	owner := sftpFixtureConnection(t)
-	var observed *sftpObservedStream
-	client, err := newSFTP(t.Context(), owner, func(ctx context.Context) (io.ReadWriteCloser, error) {
-		stream, err := owner.OpenSubsystem(ctx, "sftp")
-		if err != nil {
-			return nil, err
+	client, err := NewSFTP(t.Context(), owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	var fixture struct{ Container, Address string }
+	raw, err := os.ReadFile(filepath.Join(os.Getenv("BURROW_TEST_DIR"), "server.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &fixture); err != nil || fixture.Address != os.Getenv("BURROW_TEST_ADDRESS") || !strings.HasPrefix(fixture.Container, "burrow-integration-") {
+		t.Fatal("expected the dedicated loopback Docker fixture")
+	}
+	asOtherUser := func(flag, name string, want bool) {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), "docker", "exec", "--user", "nobody", fixture.Container, "test", flag, name)
+		err := cmd.Run()
+		var exit *exec.ExitError
+		if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
+			t.Fatal(err)
 		}
-		observed = &sftpObservedStream{ReadWriteCloser: stream}
-		return observed, nil
+		if (err == nil) != want {
+			t.Fatalf("nobody: test %s %s: %v; want %t", flag, name, err, want)
+		}
+	}
+
+	root := "/srv/burrow-staging"
+	asOtherUser("-x", root, true)
+	name := path.Join(root, ".burrow-"+rand.Text()+".part")
+	dir := client.(PrivateStageDirectory)
+	created, err := dir.MkdirPrivate(t.Context(), name)
+	if err != nil || !created {
+		t.Fatalf("create directory: created=%v, err=%v", created, err)
+	}
+	defer client.Remove(t.Context(), name, true)
+	if err := dir.CheckPrivateDirectory(t.Context(), name, StageEmpty); err != nil {
+		t.Fatal(err)
+	}
+	asOtherUser("-x", name, false)
+	if again, err := dir.MkdirPrivate(t.Context(), name); again || !errors.Is(err, fs.ErrExist) {
+		t.Fatalf("directory collision: %t %v", again, err)
+	}
+	part := path.Join(name, "content")
+	private := client.(PrivateStageWriter)
+	output, created, err := private.OpenPrivateWrite(t.Context(), part, 0, false, true)
+	if err != nil || !created {
+		t.Fatalf("create content: %t %v", created, err)
+	}
+	defer removeSFTPTestFile(t, client, part)
+	if _, err := io.WriteString(output, "confirmed-"); err != nil {
+		output.Close()
+		t.Fatal(err)
+	}
+	asOtherUser("-r", part, false)
+	if err := output.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := dir.CheckPrivateDirectory(t.Context(), name, StageWithContent); err != nil {
+		t.Fatal(err)
+	}
+	if err := dir.CheckPrivateDirectory(t.Context(), name, StageEmpty); err == nil {
+		t.Fatal("unclaimed content was accepted")
+	}
+	if conflict, created, err := private.OpenPrivateWrite(t.Context(), part, 0, true, true); conflict != nil || created || err == nil {
+		t.Fatal("existing content was opened on exclusive create")
+	}
+	output, _, err = private.OpenPrivateWrite(t.Context(), part, 10, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = io.WriteString(output, "remainder")
+	if err := errors.Join(err, output.Close()); err != nil {
+		t.Fatal(err)
+	}
+	sftpTestContent(t, client, part, "confirmed-remainder")
+	if created, err := dir.MkdirPrivate(t.Context(), path.Join("/tmp", path.Base(name))); created || err == nil {
+		t.Fatal("shared writable parent accepted")
+	}
+}
+
+// Some SFTP-only accounts may upload files but cannot create staging directories.
+func TestSFTPFileOnlyServer(t *testing.T) {
+	owner := sftpFixtureConnection(t)
+	client, err := newSFTP(t.Context(), owner, func(ctx context.Context) (io.ReadWriteCloser, error) {
+		return owner.OpenSubsystem(ctx, "sftp-files-only")
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		if err := client.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	name := path.Join("/home/burrow", ".burrow-private-"+rand.Text()+".part")
-	defer removeSFTPTestFile(t, client, name)
-	private := client.(PrivateStageWriter)
-	output, created, err := private.OpenPrivateWrite(t.Context(), name, 0, false, true)
-	if err != nil || !created {
-		t.Fatalf("create private stage: created=%v, error=%v", created, err)
-	}
-	entry, err := client.Stat(t.Context(), name)
-	if err != nil || !entry.ModeKnown || entry.Mode.Perm() != 0600 || entry.Size != 0 {
-		output.Close()
-		t.Fatalf("stage was not private and empty before writing: %+v, error=%v", entry, err)
-	}
-	flags, attrs, mode := observed.openRequest(t, name)
-	if flags&0x28 != 0x28 || attrs&4 == 0 || mode&07777 != 0600 {
-		output.Close()
-		t.Fatalf("creation OPEN did not request exclusive 0600: flags=%#x, attrs=%#x, mode=%#o", flags, attrs, mode)
-	}
-	_, writeErr := io.WriteString(output, "private transfer payload")
-	if err := errors.Join(writeErr, output.Close()); err != nil {
+	defer client.Close()
+	name := path.Join("/srv/burrow-staging", rand.Text())
+	output, err := client.OpenWrite(t.Context(), name, 0, true)
+	if err != nil {
 		t.Fatal(err)
 	}
-	sftpTestContent(t, client, name, "private transfer payload")
+	defer removeSFTPTestFile(t, client, name)
+	if err := output.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if created, err := client.(PrivateDirectoryMaker).MkdirPrivate(t.Context(), name+".part"); created || err == nil {
+		t.Fatalf("mkdir should be denied by the fixture: %v %v", created, err)
+	}
+}
 
-	conflict, created, err := private.OpenPrivateWrite(t.Context(), name, 0, true, true)
-	if conflict != nil {
-		conflict.Close()
+func TestSFTPPrivateStageIdentityAndFailedSetup(t *testing.T) {
+	for _, subsystem := range []string{"sftp-root-cwd", "sftp-no-setstat"} {
+		t.Run(subsystem, func(t *testing.T) {
+			owner := sftpFixtureConnection(t)
+			client, err := newSFTP(t.Context(), owner, func(ctx context.Context) (io.ReadWriteCloser, error) { return owner.OpenSubsystem(ctx, subsystem) })
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer client.Close()
+			name := path.Join("/srv/burrow-staging", rand.Text())
+			dir := client.(PrivateStageDirectory)
+			if subsystem == "sftp-root-cwd" {
+				if home, err := client.InitialPath(t.Context()); err != nil || home != "/" {
+					t.Fatalf("login directory %q: %v", home, err)
+				}
+			}
+			created, err := dir.MkdirPrivate(t.Context(), name)
+			if !created || (err != nil) != (subsystem == "sftp-no-setstat") {
+				t.Fatalf("create: %t %v", created, err)
+			}
+			if err := dir.CheckPrivateDirectory(t.Context(), name, StageCancelPending); err != nil {
+				t.Fatal(err)
+			}
+			if err := client.Remove(t.Context(), name, true); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
-	if err == nil || created {
-		t.Fatalf("exclusive creation claimed an existing file: created=%v, error=%v", created, err)
+}
+
+// A setgid destination can assign a different group to directly created files.
+func TestSFTPStagingGroupInheritance(t *testing.T) {
+	client, err := NewSFTP(t.Context(), sftpFixtureConnection(t))
+	if err != nil {
+		t.Fatal(err)
 	}
-	sftpTestContent(t, client, name, "private transfer payload")
+	defer client.Close()
+	name := path.Join("/srv/burrow-inherited", rand.Text())
+	dir := name + ".part"
+	f, err := client.OpenWrite(t.Context(), name, 0, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer removeSFTPTestFile(t, client, name)
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	created, err := client.(PrivateDirectoryMaker).MkdirPrivate(t.Context(), dir)
+	if created {
+		defer client.Remove(t.Context(), dir, true)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	part := path.Join(dir, "content")
+	f, _, err = client.(PrivateStageWriter).OpenPrivateWrite(t.Context(), part, 0, false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer removeSFTPTestFile(t, client, part)
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	direct, err := client.Stat(t.Context(), name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	staged, err := client.Stat(t.Context(), part)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("new file UID:GID directly in destination %s, inside 0700 directory %s", direct.Owner, staged.Owner)
+	if direct.Owner == staged.Owner {
+		t.Fatal("fixture did not demonstrate different group inheritance")
+	}
 }
 
 func TestSFTPPrivateStageResume(t *testing.T) {
@@ -103,6 +236,13 @@ func TestSFTPPrivateStageResume(t *testing.T) {
 				t.Fatal(err)
 			}
 			output, created, err := client.(PrivateStageWriter).OpenPrivateWrite(t.Context(), name, int64(len(prefix)), false, false)
+			if test.mode == 0644 {
+				if err == nil || created || output != nil {
+					t.Fatal("legacy part with public permissions was reused")
+				}
+				sftpTestContent(t, client, name, prefix)
+				return
+			}
 			if err != nil || created {
 				t.Fatalf("resume private stage: created=%v, error=%v", created, err)
 			}
@@ -119,83 +259,6 @@ func TestSFTPPrivateStageResume(t *testing.T) {
 			sftpTestContent(t, client, name, prefix+"remaining bytes")
 		})
 	}
-}
-
-type sftpObservedStream struct {
-	io.ReadWriteCloser
-	mu   sync.Mutex
-	wire bytes.Buffer
-}
-
-func (s *sftpObservedStream) Write(data []byte) (int, error) {
-	n, err := s.ReadWriteCloser.Write(data)
-	s.mu.Lock()
-	s.wire.Write(data[:n])
-	s.mu.Unlock()
-	return n, err
-}
-
-// Inspect the actual request sent to the fixture, so an initially public file
-// followed by chmod cannot satisfy the atomic-creation regression.
-func (s *sftpObservedStream) openRequest(t *testing.T, name string) (uint32, uint32, uint32) {
-	t.Helper()
-	s.mu.Lock()
-	data := bytes.Clone(s.wire.Bytes())
-	s.mu.Unlock()
-	for len(data) > 0 {
-		if len(data) < 4 {
-			t.Fatal("incomplete outgoing SFTP packet length")
-		}
-		length := int(binary.BigEndian.Uint32(data))
-		if length < 5 || length > len(data)-4 {
-			t.Fatal("incomplete outgoing SFTP packet")
-		}
-		packet := bytes.NewReader(data[4 : 4+length])
-		data = data[4+length:]
-		kind, _ := packet.ReadByte()
-		if kind != 3 { // SSH_FXP_OPEN
-			continue
-		}
-		var id, nameLength, flags, attrs, mode uint32
-		for _, value := range []*uint32{&id, &nameLength} {
-			if err := binary.Read(packet, binary.BigEndian, value); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if uint64(nameLength) > uint64(packet.Len()) {
-			t.Fatal("incomplete outgoing SFTP path")
-		}
-		filename := make([]byte, int(nameLength))
-		if _, err := io.ReadFull(packet, filename); err != nil {
-			t.Fatal(err)
-		}
-		if string(filename) != name {
-			continue
-		}
-		for _, value := range []*uint32{&flags, &attrs} {
-			if err := binary.Read(packet, binary.BigEndian, value); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if attrs&1 != 0 {
-			if _, err := packet.Seek(8, io.SeekCurrent); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if attrs&2 != 0 {
-			if _, err := packet.Seek(8, io.SeekCurrent); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if attrs&4 != 0 {
-			if err := binary.Read(packet, binary.BigEndian, &mode); err != nil {
-				t.Fatal(err)
-			}
-		}
-		return flags, attrs, mode
-	}
-	t.Fatal("no outgoing OPEN request for the private stage")
-	return 0, 0, 0
 }
 
 func sftpTestContent(t *testing.T, client Client, name, want string) {

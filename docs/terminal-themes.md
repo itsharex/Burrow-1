@@ -25,18 +25,18 @@ The native terminal theme interface receives ANSI colors 0–15. Indices 16–25
 
 ## Scrollback
 
-The default limit is 4000 physical display lines, counting wrapped lines separately. Changing it updates open SSH terminals, including background tabs, without reconnecting.
+Each SSH terminal uses MyGo’s default 10 MiB scrollback budget. The number of retained lines depends on the terminal width and output.
 
-Ghostty evicts history by page, so actual retention has a page-level error margin. Lowering the limit may discard old history immediately. Raising it allows more future output to be retained but cannot restore evicted content.
+Clear Terminal (⌘K on macOS) keeps scrollback and the current input. Clearing the display remotely also leaves saved rows available for review. A remote request to erase saved lines clears that history.
 
-There is no separate letter-spacing setting or bold-bright toggle. The native terminal and shared app scrollbars both use translucent capsules, scrolling/edge visibility, and fading, but their parameters differ.
+Terminal scrollbars use a translucent thumb. Dragging the thumb or using the scroll wheel moves through the same history.
 
 ## Splits and frosted bars
 
-Split headers, status bars, and text areas share the terminal background source. `C.Pane.ContentSide`, currently 8px, controls horizontal grid padding and spacing around the top/bottom bars.
+The terminal keeps 8 pt of horizontal padding. The body starts 2 pt below the header and fits as many whole rows as the configured line height allows. The first overflow consumes any spare space before scrolling, leaving a slice of the preceding row at the top and the last row flush with the status bar.
 
-With transparency enabled and adjacent history available, background text is drawn continuously through the bar gaps and the partial-row remainder at the bottom. Scrolling does not force these regions blank. Blur covers only the header/status bar heights. The original grid still determines the text viewport and remote PTY rows/columns.
+With translucency enabled, Burrow draws the terminal rows across the pane and then blurs the rows beneath the bars. Live output and scrollback share this viewport.
 
 Drag previews prefer terminal content captured on pointer press. Hidden sources or capture failures use an independent terminal-state snapshot; this fallback cannot guarantee pixel alignment in the middle of history.
 
-Entry points: [ssh_terminal.go](../internal/desktop/ssh_terminal.go), [terminal.go](../internal/desktop/terminal.go), and the [terminal fork notes](../third_party/mygo-terminal/FORK.md). See [known limitations](limitations.md) for acceptance boundaries.
+Entry points: [ssh_terminal.go](../internal/desktop/ssh_terminal.go), [terminal.go](../internal/desktop/terminal.go), and [scrollfade.go](../internal/uikit/scrollfade.go). See [known limitations](limitations.md) for acceptance boundaries.

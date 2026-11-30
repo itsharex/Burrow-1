@@ -228,10 +228,11 @@ func (a *app) appShortcuts(c *ui.Context) {
 				a.activeFile = len(a.fileSessions) - 1
 				a.reconnectFileSession(session)
 			} else {
-				session := a.newShellSession(closed.host, closed.endpoint, closed.temporary, closed.connection)
+				session := a.newDisconnectedSession(closed.host, closed.endpoint, closed.temporary, closed.connection)
 				a.nextTab++
 				a.tabs.Items = append(a.tabs.Items, &workspaceTab{id: a.nextTab, paneTab: workspace.NewTab(session)})
 				a.activateTab(len(a.tabs.Items) - 1)
+				a.startSSHSession(session, false)
 			}
 		})
 	}

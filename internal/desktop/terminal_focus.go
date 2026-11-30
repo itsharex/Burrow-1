@@ -58,7 +58,7 @@ func (a *app) terminalCursor(c *ui.Context, session *remoteSession, focused bool
 			})
 		}
 	})
-	if !prefs.CursorBlink || a.reduceMotion(c) {
+	if !prefs.CursorBlink {
 		return
 	}
 	if session.cursorStarted.IsZero() {
