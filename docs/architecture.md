@@ -77,7 +77,7 @@ The app reuses MyGo's language state and catalog generator. `mygo.json` declares
 
 ## Terminal and local dependencies
 
-Burrow uses the Ghostty VT library shipped with the official MyGo v0.10.0 terminal plugin. Each SSH session owns one terminal grid. `internal/terminalpane` uses the same rows and coordinates for drawing, selection and mouse reporting. The pane's font metrics and device pixel scale determine the remote PTY dimensions. The fixed header and status bar blur the rows drawn beneath them. See [Terminal and color schemes](terminal-themes.md).
+Burrow uses the Ghostty VT library shipped with the official MyGo terminal plugin. Each SSH session owns one terminal grid. `internal/terminalpane` uses the same rows and coordinates for drawing, selection and mouse reporting. The pane's font metrics and device pixel scale determine the remote PTY dimensions. The fixed header and status bar blur the rows drawn beneath them. See [Terminal and color schemes](terminal-themes.md).
 
 SFTP uses the upstream `github.com/pkg/sftp` module. Restricted overwrites use a verified private staging directory beside the target.
 

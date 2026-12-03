@@ -77,7 +77,7 @@ Unix 的本地元数据与权限位和 Windows 的 ACL 通过平台文件隔离�
 
 ## 终端与本地依赖
 
-Burrow 使用 MyGo v0.10.0 官方插件提供的 Ghostty VT 动态库。`internal/terminalpane` 从每个 SSH 会话唯一的终端网格绘制正文和栏下相邻行，并用同一套坐标处理选区、键盘和鼠标。字体度量和设备像素比例共同确定远端 PTY 的行列数。显示行为见[终端与配色](terminal-themes.zh.md)。
+Burrow 使用 MyGo 官方终端插件提供的 Ghostty VT 动态库。`internal/terminalpane` 从每个 SSH 会话唯一的终端网格绘制正文和栏下相邻行，并用同一套坐标处理选区、键盘和鼠标。字体度量和设备像素比例共同确定远端 PTY 的行列数。显示行为见[终端与配色](terminal-themes.zh.md)。
 
 SFTP 使用官方 `github.com/pkg/sftp`。覆盖受限文件时，传输层在目标旁创建并核验私有暂存目录。
 

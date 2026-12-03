@@ -476,10 +476,10 @@ func legacyCredentialStore() mygo.SecretsModule {return mygo.Secrets.Service("de
 
     module = json.loads(subprocess.check_output(["go", "list", "-m", "-json", "github.com/egoist/mygo"],
                                                cwd=repo, text=True))
-    if module.get("Version") != "v0.10.0":
+    if module.get("Version") != "v0.11.1":
         raise RuntimeError("native integration isolation must be reviewed for the pinned MyGo version")
     # Go disallows overlays beneath GOMODCACHE. Copy the pinned SDK unchanged
-    # into this run, then overlay its two isolation seams through a local modfile.
+    # into this run, then apply isolation overlays through a local modfile.
     mygo_dir = Path(tempfile.mkdtemp(prefix="mygo-sdk-", dir=overlay_dir))
     shutil.copytree(Path(module["Dir"]), mygo_dir, dirs_exist_ok=True)
     modfile = (repo / "go.mod").read_text()

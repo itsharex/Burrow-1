@@ -20,8 +20,6 @@ import time
 REPO = Path(__file__).resolve().parents[1]
 SERVER = REPO / "scripts/ssh-integration-server.py"
 FIXTURES = dict(ftp=["--ftp"], ftps=["--ftps"], ftps_implicit=["--ftps", "--implicit"], gateways=["--gateways"])
-# Needs a part file reported from a real interrupted transfer; no fixture creates one.
-ALLOWED_SKIPS = {"TestFTPIntegrationReportedPrefix"}
 
 
 def start_fixture(args, env):
@@ -56,6 +54,8 @@ def fixtures(kinds):
 
 def protocol():
     with fixtures(("ftp", "ftps", "ftps_implicit", "gateways")) as env:
+        # Reported paths are only valid in the fixture used for manual diagnosis.
+        env.pop("BURROW_FTP_RESUME_PART", None)
         process = subprocess.Popen(
             ["go", "test", "-race", "-tags=integration", "-json", "./...", "-count=1", "-timeout=180s"],
             cwd=REPO, env=env, stdout=subprocess.PIPE, text=True)
@@ -82,7 +82,7 @@ def protocol():
                 finished.add(key)
             if action == "fail":
                 print("".join(output.get(key, [])), end="", flush=True)
-            elif action == "skip" and test.split("/")[0] not in ALLOWED_SKIPS:
+            elif action == "skip":
                 skipped.append(key)
         if process.wait():
             raise RuntimeError("protocol integration tests failed")

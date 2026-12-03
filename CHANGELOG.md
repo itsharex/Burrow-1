@@ -11,7 +11,8 @@ Every released version has a `## <version> - <date>` section, English first, the
 - Restricted SFTP overwrites verify ownership against the SSH login before writing into a private directory. Interrupted uploads can resume or cancel, including uploads with a legacy write-only staging file.
 - Live SSH output and scrollback now pass continuously beneath frosted pane headers and status bars. The input row stays clear of the status bar.
 - SSH terminals now use 10 MiB of scrollback per session. Cursor blinking follows terminal settings and remote programs even when Reduce motion is on.
-- Upgrade to MyGo 0.10.0 for sharper text and cached controls during scaling.
+- Text and controls stay sharper when scaled.
+- When you first install Burrow on Windows and choose a nonempty folder named something other than Burrow, the installer creates a Burrow subfolder.
 - Play a skippable Burrow rabbit animation on cold starts with automatic unlock. Reduced motion shows a brief still image and fade.
 - Reduce cold-start stutter as the burrow expands and the sidebar, tabs, and Shell panes rotate and scale into place.
 
@@ -24,7 +25,8 @@ Every released version has a `## <version> - <date>` section, English first, the
 - SFTP 覆盖受限文件前会核验属主与 SSH 登录身份，并在私有目录内暂存。暂存初始化中断后可重试或取消，旧版仅写文件也可恢复上传。
 - SSH 实时输出和历史文字现在连续滚过毛玻璃标题栏和状态栏，输入行完整停在状态栏上方。
 - 每个 SSH 会话的历史容量改为 10 MiB。开启「减少动态效果」时，光标仍按终端设置和远端程序的要求闪烁。
-- 升级到 MyGo 0.10.0，改善缩放时文字和缓存控件的清晰度。
+- 缩放时文字和控件更清晰。
+- 在 Windows 上首次安装时，若选择已有内容且名称并非 Burrow 的目录，应用会安装到其中的 Burrow 子目录。
 - 自动解锁的冷启动会播放可跳过的 Burrow 兔子出洞动画。开启减少动态效果时，短暂显示静态画面后淡出。
 - 减少冷启动时地洞扩大，以及侧栏、标签栏和 Shell 窗格旋转、缩放入场时的卡顿。
 

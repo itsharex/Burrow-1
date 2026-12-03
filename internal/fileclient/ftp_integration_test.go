@@ -288,29 +288,101 @@ func TestFTPIntegrationStatBurst(t *testing.T) {
 }
 
 func TestFTPIntegrationReportedPrefix(t *testing.T) {
+	cfg := ftpDockerConfig(t)
+	client := openFTPFixture(t, cfg)
 	name := os.Getenv("BURROW_FTP_RESUME_PART")
+	var prefix []byte
 	if name == "" {
-		t.Skip("BURROW_FTP_RESUME_PART selects a read-only reported fixture part")
+		name = fmt.Sprintf("/.ftp-interrupted-%d.part", time.Now().UnixNano())
+		payload := bytes.Repeat([]byte("interrupted FTP upload\n"), 4096)
+		prefix = payload[:len(payload)/2]
+		interruptFTPUpload(t, cfg, client, name, prefix)
 	}
-	client := openFTPFixture(t, ftpDockerConfig(t))
 	entry, err := client.Stat(t.Context(), name)
 	if err != nil {
 		t.Fatalf("initial Stat: %v", err)
+	}
+	var received bytes.Buffer
+	var destination io.Writer = io.Discard
+	if prefix != nil {
+		if entry.Size != int64(len(prefix)) {
+			t.Fatalf("retained upload size = %d, want %d", entry.Size, len(prefix))
+		}
+		destination = &received
 	}
 	reader, err := client.OpenRead(t.Context(), name, 0)
 	if err != nil {
 		t.Fatalf("open RETR: %v", err)
 	}
-	n, readErr := io.CopyN(io.Discard, reader, entry.Size)
+	n, readErr := io.CopyN(destination, reader, entry.Size)
+	var extra int64
 	if readErr == nil {
-		_, readErr = io.Copy(io.Discard, io.LimitReader(reader, 1))
+		extra, readErr = io.Copy(io.Discard, io.LimitReader(reader, 1))
 	}
 	if err := errors.Join(readErr, reader.Close()); err != nil {
 		t.Fatalf("RETR through EOF (%d bytes): %v", n, err)
 	}
-	if _, err := client.Stat(t.Context(), name); err != nil {
+	if extra != 0 {
+		t.Fatalf("RETR returned data beyond the reported size of %d bytes", entry.Size)
+	}
+	after, err := client.Stat(t.Context(), name)
+	if err != nil {
 		t.Fatalf("Stat after RETR EOF: %v", err)
 	}
+	if after.Size != entry.Size {
+		t.Fatalf("size after RETR EOF = %d, want %d", after.Size, entry.Size)
+	}
+	if prefix != nil {
+		if !bytes.Equal(received.Bytes(), prefix) {
+			t.Fatal("retained upload prefix changed")
+		}
+		if err := client.Remove(t.Context(), name, false); err != nil {
+			t.Fatalf("remove interrupted upload: %v", err)
+		}
+	}
+}
+
+func interruptFTPUpload(t *testing.T, cfg fileclient.FTPConfig, observer fileclient.Client, name string, prefix []byte) {
+	t.Helper()
+	uploader := openFTPFixture(t, cfg)
+	ctx, cancel := context.WithCancel(t.Context())
+	writer, err := uploader.OpenWrite(ctx, name, 0, true)
+	if err != nil {
+		cancel()
+		t.Fatalf("start FTP upload: %v", err)
+	}
+	defer func() {
+		cancel()
+		writer.Close()
+	}()
+	if _, err := io.Copy(writer, bytes.NewReader(prefix)); err != nil {
+		t.Fatalf("write upload prefix: %v", err)
+	}
+
+	// A successful socket write only confirms that the client queued those bytes.
+	statContext, stopStat := context.WithTimeout(t.Context(), 5*time.Second)
+	defer stopStat()
+	ticker := time.NewTicker(25 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		entry, err := observer.Stat(statContext, name)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("Stat during FTP upload: %v", err)
+		}
+		if entry.Size == int64(len(prefix)) {
+			break
+		}
+		select {
+		case <-statContext.Done():
+			t.Fatalf("server received %d of %d bytes before interruption: %v", entry.Size, len(prefix), statContext.Err())
+		case <-ticker.C:
+		}
+	}
+	cancel()
+	if err := writer.Close(); !errors.Is(err, context.Canceled) {
+		t.Fatalf("interrupted FTP writer close = %v, want context cancellation", err)
+	}
+	awaitFTPDone(t, uploader.Done(), "FTP interruption did not close the upload session")
 }
 
 func ftpsDockerConfig(t *testing.T, metadata string) fileclient.FTPConfig {
